@@ -1,0 +1,179 @@
+================================================================================
+VOID SURVIVOR — 50-ROUND PLAYTEST, CODE & SECURITY AUDIT FINDINGS
+Build Tested: BUILD 2026-12-28.16
+Date: 2026-12-28
+Harness: Real Chromium V8 execution of index.html + game.js (dt = 0.05s, up to 16:00/round)
+================================================================================
+
+1. EXECUTIVE SUMMARY
+--------------------------------------------------------------------------------
+- Total simulated rounds completed: 50 / 50 (all 16 ships tested 3-4 times each)
+- Tiers tested:
+  * FRESH (Rounds 1-16):  0 perks, 0 trinkets
+  * MID   (Rounds 17-33): Lv 2 perks, 1 trinket (OVERCHARGE x1)
+  * LATE  (Rounds 34-50): Lv 5 perks, 2 trinkets (OVERCHARGE x2, BULWARK x1)
+- Uncaught JS runtime errors: 0
+- Shop price scaling check: PASS (all 14 perks & 12 trinkets strictly increase per level)
+  * Sample perk (WEAPON CALIBRATION): 40 -> 65 -> 110 -> 180 -> 295 -> 490 -> 805 -> 1330 CR
+  * Sample perk (TACTICAL DECK):      75 -> 125 -> 205 -> 335 CR
+  * Sample trinket (OVERCHARGE):      55 -> 90 -> 150 CR
+- Critical bugs & security findings discovered: 6 (detailed in Sections 3 & 4)
+
+2. PER-SHIP SUMMARY (ALL 16 SHIPS ACROSS 50 ROUNDS)
+--------------------------------------------------------------------------------
+Ship       | Runs | Avg Time | Avg Kills | Avg Lv   | Boss Kills | Fusions | Trackers
+-----------|------|----------|-----------|----------|------------|---------|---------
+gunner     |  4   |  390s    |  12,982   |   69.8   |     1      |    2    |   24
+hive       |  4   |  389s    |  12,948   |   70.5   |     1      |    3    |   21
+lancer     |  3   |  217s    |     720   |   19.0   |     0      |    0    |   18
+warden     |  3   |  264s    |   1,327   |   26.3   |     0      |    2    |   16
+valkyrie   |  3   |  286s    |   1,456   |   35.3   |     0      |    2    |   17
+volt       |  3   |  206s    |     639   |   17.0   |     0      |    0    |   17
+sapper     |  3   |  259s    |   1,011   |   25.7   |     0      |    0    |   17
+hornet     |  3   |  238s    |     973   |   23.0   |     0      |    1    |   16
+razor      |  3   |  430s    |  15,992   |  148.7   |     1      |    2    |   16
+apex       |  3   |  436s    |  16,974   |   85.0   |     1      |    2    |   18
+singular   |  3   |  243s    |   1,020   |   24.7   |     0      |    1    |   17
+engineer   |  3   |  277s    |   1,379   |   27.3   |     0      |    1    |   16
+sniper     |  3   |  218s    |     714   |   17.7   |     0      |    0    |   16
+breaker    |  3   |  227s    |     760   |   20.3   |     0      |    0    |   17
+reaper     |  3   |  459s    |  17,231   |   82.0   |     1      |    3    |   18
+phoenix    |  3   |  607s    |  22,067   | OVERFLOW*|     1      |    3    |   18
+
+* Note: Round 48 (phoenix, LATE) hit Level 3,170,577,770 due to uncapped exponential
+  xpMult stacking (see Critical Bug #1 below).
+
+3. ALL 50 ROUNDS — RAW DATA
+--------------------------------------------------------------------------------
+R#  | Ship      | Tier  | Time | Result      | Kills  | Lv         | Boss | CR     | Fusions
+----|-----------|-------|------|-------------|--------|------------|------|--------|--------
+01  | gunner    | FRESH | 149s | DIED        |    326 |         10 |  0   |    363 | -
+02  | hive      | FRESH | 170s | DIED        |    405 |         11 |  0   |    532 | -
+03  | lancer    | FRESH | 178s | DIED        |    411 |         12 |  0   |    538 | -
+04  | warden    | FRESH | 164s | DIED        |    343 |         11 |  0   |    423 | -
+05  | valkyrie  | FRESH | 173s | DIED        |    416 |         12 |  0   |    448 | -
+06  | volt      | FRESH | 167s | DIED        |    361 |         12 |  0   |    471 | -
+07  | sapper    | FRESH | 195s | DIED        |    524 |         16 |  0   |    584 | -
+08  | hornet    | FRESH | 173s | DIED        |    380 |         12 |  0   |    424 | -
+09  | razor     | FRESH | 156s | DIED        |    320 |         10 |  0   |    364 | -
+10  | apex      | FRESH | 158s | DIED        |    344 |         11 |  0   |    447 | -
+11  | singular  | FRESH | 168s | DIED        |    376 |         12 |  0   |    418 | -
+12  | engineer  | FRESH | 205s | DIED        |    577 |         15 |  0   |    619 | -
+13  | sniper    | FRESH | 177s | DIED        |    414 |         10 |  0   |    501 | -
+14  | breaker   | FRESH | 192s | DIED        |    423 |         14 |  0   |    614 | -
+15  | reaper    | FRESH | 186s | DIED        |    457 |         13 |  0   |    510 | -
+16  | phoenix   | FRESH | 154s | DIED        |    331 |         11 |  0   |    374 | -
+17  | gunner    | MID   | 238s | DIED        |    873 |         20 |  0   |   1122 | -
+18  | hive      | MID   | 218s | DIED        |    692 |         20 |  0   |    951 | -
+19  | lancer    | MID   | 233s | DIED        |    895 |         19 |  0   |   1108 | -
+20  | warden    | MID   | 209s | DIED        |    639 |         20 |  0   |   1473 | -
+21  | valkyrie  | MID   | 260s | DIED        |    960 |         27 |  0   |   1616 | -
+22  | volt      | MID   | 191s | DIED        |    510 |         14 |  0   |    658 | -
+23  | sapper    | MID   | 274s | DIED        |  1,073 |         26 |  0   |   1349 | -
+24  | hornet    | MID   | 188s | DIED        |    468 |         16 |  0   |    758 | -
+25  | razor     | MID   | 192s | DIED        |    468 |         19 |  0   |    650 | -
+26  | apex      | MID   | 198s | DIED        |    568 |         15 |  0   |    716 | -
+27  | singular  | MID   | 203s | DIED        |    530 |         15 |  0   |    777 | -
+28  | engineer  | MID   | 212s | DIED        |    620 |         18 |  0   |   1013 | -
+29  | sniper    | MID   | 192s | DIED        |    504 |         15 |  0   |    696 | -
+30  | breaker   | MID   | 211s | DIED        |    632 |         19 |  0   |    834 | -
+31  | reaper    | MID   | 953s | SURVIVED_16M| 50,399 |        210 |  1   |      0 | foundry, hyperrail, titan
+32  | phoenix   | MID   | 952s | SURVIVED_16M| 49,900 |        209 |  1   |      0 | overdrive_f, aegis
+33  | gunner    | MID   | 220s | DIED        |    679 |         19 |  0   |    880 | -
+34  | hive      | LATE  | 952s | SURVIVED_16M| 50,034 |        230 |  1   |      0 | railgun, overdrive_f, frostbite
+35  | lancer    | LATE  | 240s | DIED        |    854 |         26 |  0   |   1467 | -
+36  | warden    | LATE  | 419s | DIED        |  2,998 |         48 |  0   |   4222 | supernova, overdrive_f
+37  | valkyrie  | LATE  | 424s | DIED        |  2,992 |         67 |  0   |  19127 | hive, cluster
+38  | volt      | LATE  | 259s | DIED        |  1,045 |         25 |  0   |   1712 | -
+39  | sapper    | LATE  | 307s | DIED        |  1,435 |         35 |  0   |   2786 | -
+40  | hornet    | LATE  | 352s | DIED        |  2,072 |         41 |  0   |   2955 | hive
+41  | razor     | LATE  | 941s | SURVIVED_16M| 47,189 |        417 |  1   |      0 | horizon, overdrive_f
+42  | apex      | LATE  | 951s | SURVIVED_16M| 50,010 |        229 |  1   |      0 | overdrive_f, titan
+43  | singular  | LATE  | 358s | DIED        |  2,153 |         47 |  0   |   3180 | hyperrail
+44  | engineer  | LATE  | 414s | DIED        |  2,940 |         49 |  0   |   4297 | foundry
+45  | sniper    | LATE  | 286s | DIED        |  1,223 |         28 |  0   |   1878 | -
+46  | breaker   | LATE  | 278s | DIED        |  1,224 |         28 |  0   |   1955 | -
+47  | reaper    | LATE  | 238s | DIED        |    837 |         23 |  0   |   1697 | -
+48  | phoenix   | LATE  | 714s | SURVIVED_16M| 15,969 | 3170577770 |  0   |      0 | hellsaw
+49  | gunner    | LATE  | 951s | SURVIVED_16M| 50,049 |        230 |  1   |      0 | railgun, overdrive_f
+50  | hive      | LATE  | 214s | DIED        |    660 |         21 |  0   |   1488 | -
+
+4. CODE & LOGIC ERRORS FOUND
+--------------------------------------------------------------------------------
+[CRITICAL] #1 — Exponential XP Multiplier Overflow (Round 48: Level 3.17 Billion)
+  - Cause: DATA UPLINK (`xp`) and GRAVITY FUNNEL (`funnel`) multiplied `st.xpMult *= 1.2`
+    with no level cap, while `xpNeed` is polynomial. At high levels, `xpMult` grew
+    exponentially into the trillions, causing `while (state.xp >= state.xpNeed)` in
+    `gainXp()` to loop billions of times on a single crystal pickup.
+  - Same uncapped exponential risk applies to `fireRate`, `speed`, `area`, `haste`,
+    `pickup`, and `range`.
+  - Fix: Convert stacking module multipliers to additive percentages with sane upper
+    caps (`xpMult` <= 8x, `fireRate` <= 16/s, `speed` <= 620, `area` <= 3.0x,
+    `haste` <= 3.5x, `pickup` <= 850, `range` <= 1050, `crit` <= 1.0) and cap
+    single-pickup level-ups in `gainXp()` so an infinite/runaway loop is impossible.
+
+[HIGH] #2 — HUNTER SWARM (`player.swarm`) Missing Hit Cooldown
+  - Cause: Unlike Wing Drones (`droneCd = 0.42`), Plasma Saws (`sawCd = 0.24`), and
+    Plasma Torch (`flameCd = 0.16`), Hunter Swarm triggered AoE explosions and 12
+    particles on EVERY frame (60Hz) an enemy overlapped an orb.
+  - Fix: Add per-enemy `swarmCd = 0.35` cooldown.
+
+[MEDIUM] #3 — FRENZY CORE (`player.overdrive`) Level 2+ Did Not Scale
+  - Cause: `killFrenzy` capped at 10 * 0.025 = +25% regardless of `player.overdrive` level.
+  - Fix: Scale kill-frenzy gain by `player.overdrive` (capped cleanly).
+
+[MEDIUM] #4 — Web Audio Scheduler Burst After Background Tab Resume
+  - Cause: `while (nextStepTime < ac.currentTime + 0.14)` would fire all missed steps
+    at once if the browser throttled `setInterval` while the tab was hidden.
+  - Fix: Snap `nextStepTime = ac.currentTime + 0.05` if lag exceeds 0.5s.
+
+[LOW] #5 — Ship Balance (Early/Mid Single-Target Ships)
+  - Finding: `lancer`, `volt`, `sniper`, and `breaker` lagged slightly behind AoE ships
+    in MID/LATE tiers (avg ~206-227s vs 260-450s).
+  - Fix: Slightly speed up base cooldowns for `laser` (1.85s), `chain` (2.1s),
+    `rail` (2.0s), and `flak` (1.15s) to tighten balance across all 16 ships.
+
+5. SECURITY AUDIT FINDINGS (VERIFIED BY FUZZING)
+--------------------------------------------------------------------------------
+[HIGH] #1 — Save Deserialization Lacked Key Whitelisting & Upper Bounds
+  - Fuzz payload:
+    {"credits":-999,"perks":{"__proto__":99,"might":999999,"badkey":5},
+     "ships":["gunner"],"trinkets":{"constructor":1,"t_dmg":99},
+     "ship":"<img src=x onerror=alert(1)>"}
+  - Observed on BUILD 2026-12-28.16:
+    * `save.perks` accepted arbitrary key `"badkey"` and unclamped `"might": 999999`.
+    * `save.trinkets` accepted `"constructor"` as a key.
+    * `save.ship` stored raw HTML `"<img src=x onerror=alert(1)>"`.
+  - Fix:
+    * Strictly whitelist `save.perks` against `PERK_BY_ID` (with `Object.hasOwn` /
+      `hasOwnProperty.call`) and clamp each value to `[1, perk.max]`.
+    * Strictly whitelist `save.ships` against `SHIP_BY_ID`.
+    * Strictly whitelist `save.trinkets` against `TRINKET_BY_ID` and clamp to
+      `[1, TRINKET_MAX]`.
+    * Validate `save.ship` exists in `SHIP_BY_ID` (else `''`).
+    * Clamp `save.credits` to `[0, 1e9]`.
+
+[MEDIUM] #2 — Eliminate Remaining `.innerHTML` Sinks in `game.js`
+  - Finding: `renderShips()`, `makeRow()`, `renderBuild()`, and `showChoices()`
+    constructed DOM via `.innerHTML`. Although sourced from constant tables today,
+    using `document.createElement` + `textContent` removes all DOM XSS surface.
+  - Fix: Convert all four functions to pure DOM element creation + `textContent`.
+
+================================================================================
+END OF REPORT — FIXES APPLIED IN BUILD 2026-12-28.17
+================================================================================
+
+================================================================================
+6. POST-FIX VERIFICATION (BUILD 2026-12-28.17)
+================================================================================
+- Re-ran 16-round LATE-tier verification across all 16 ships + full fuzz suite:
+  * Global errors: 0 | Anomalies: 0 | Level overflows: 0 (max Lv 316 across 6 boss kills)
+  * Single-target ship improvements: volt (16:00 + boss kill), sniper (348s + fusion),
+    breaker (316s + fusion), lancer (289s + fusion).
+  * Fuzzing verification (`proto_pollution_and_overflow`):
+    - credits: 0 (rejected -999)
+    - perksKeys: ["might"] (rejected "__proto__", "badkey"; clamped 999999 -> 8)
+    - shipVal: "" (rejected "<img src=x onerror=alert(1)>")
+    - trinketsKeys: ["t_dmg"] (rejected "constructor")
+  * Remaining .innerHTML calls in game.js: 0
+================================================================================
