@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Void Survivor</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #05070f; color: #e8f1ff;
+    font-family: ui-monospace, Menlo, Consolas, monospace; user-select: none;
+    -webkit-user-select: none;
+  }
+  #game {
+    display: block; position: fixed; inset: 0; touch-action: none; cursor: crosshair;
+  }
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  #hud .top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; padding: 12px 16px;
+  }
+  .hull { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .hull .label { font-size: 11px; letter-spacing: 2px; color: #7fa7d9; }
+  .bar {
+    width: min(34vw, 220px); height: 12px; background: #0d1626;
+    border: 1px solid #22344f; border-radius: 6px; overflow: hidden;
+  }
+  #hpfill {
+    height: 100%; width: 100%; border-radius: 5px;
+    background: linear-gradient(90deg, #1de9b6, #38bdf8);
+    transition: width .12s linear;
+  }
+  #hpfill.low { background: linear-gradient(90deg, #ff4d6d, #ff8a5c); }
+  #hptext { font-size: 13px; color: #cfe3ff; }
+  #timer { font-size: 22px; font-weight: 700; letter-spacing: 2px; color: #e8f1ff; text-shadow: 0 0 14px #38bdf8; }
+  .stats { font-size: 13px; color: #9fbde0; text-align: right; white-space: nowrap; }
+  .stats b { color: #e8f1ff; }
+  #xpbar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
+    background: #080d18; border-top: 1px solid #1b2a42;
+  }
+  #xpfill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #7c4dff, #38bdf8);
+    box-shadow: 0 0 12px #7c4dff;
+  }
+  #xptext {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 11px; letter-spacing: 1px; color: #dbeafe;
+  }
+  /* ---------- Overlays ---------- */
+  .overlay {
+    position: fixed; inset: 0; display: none; overflow-y: auto; padding: 10px;
+    background: rgba(4, 7, 15, .72); backdrop-filter: blur(3px); z-index: 10;
+  }
+  .overlay.show { display: flex; }
+  .overlay > * { margin: auto; }
+  .panel { text-align: center; padding: 28px; max-width: 680px; width: 100%; }
+  .title {
+    font-size: clamp(30px, 7vw, 54px); font-weight: 800; letter-spacing: 6px;
+    color: #e8f1ff; text-shadow: 0 0 24px #38bdf8, 0 0 60px #7c4dff; margin: 0 0 6px;
+  }
+  .subtitle { color: #9fbde0; font-size: 14px; margin-bottom: 22px; letter-spacing: 1px; }
+  .help { color: #8ea9c9; font-size: 13px; line-height: 1.9; margin-bottom: 22px; }
+  .help kbd {
+    background: #101b2e; border: 1px solid #2b4263; border-radius: 4px;
+    padding: 1px 6px; color: #cfe3ff; font-family: inherit; font-size: 12px;
+  }
+  .btn {
+    pointer-events: auto; cursor: pointer; font-family: inherit;
+    background: linear-gradient(180deg, #2a7fff, #1450c8); color: #fff;
+    border: 1px solid #6ab0ff; border-radius: 10px;
+    padding: 14px 34px; font-size: 17px; font-weight: 700; letter-spacing: 2px;
+    box-shadow: 0 0 24px rgba(56, 189, 248, .45);
+  }
+  .btn:hover { filter: brightness(1.15); }
+  .btn:active { transform: translateY(1px); }
+  .btn.alt {
+    background: linear-gradient(180deg, #33415c, #1c2638); border-color: #5b7396;
+    box-shadow: 0 0 18px rgba(91, 115, 150, .35);
+  }
+  .btn.small { padding: 9px 14px; font-size: 13px; letter-spacing: 1px; box-shadow: none; }
+  .btn:disabled { opacity: .4; cursor: default; filter: none; }
+  .row-buttons { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .credits { margin-top: 16px; font-size: 12px; letter-spacing: 2px; color: #ffd166; }
+  .credits b { color: #ffe9a8; }
+  .reward { font-size: 13px; letter-spacing: 1px; color: #ffd166; margin-bottom: 20px; }
+  .reward b { color: #ffe9a8; }
+  /* Level up cards */
+  #cards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  .card {
+    pointer-events: auto; cursor: pointer; font-family: inherit; color: inherit;
+    position: relative; width: 190px; padding: 18px 14px 14px;
+    background: linear-gradient(180deg, #101c33, #0a1322);
+    border: 1px solid #2b4263; border-radius: 12px;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    transition: transform .08s ease, border-color .08s ease, box-shadow .08s ease;
+  }
+  .card:hover { transform: translateY(-4px); border-color: #38bdf8; box-shadow: 0 0 22px rgba(56, 189, 248, .4); }
+  .card .key {
+    position: absolute; top: 8px; left: 10px; font-size: 11px; color: #7fa7d9;
+    border: 1px solid #2b4263; border-radius: 4px; padding: 0 5px;
+  }
+  .card .icon { font-size: 32px; line-height: 1.2; }
+  .card .name { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: #e8f1ff; }
+  .card .desc { font-size: 12px; color: #9fbde0; line-height: 1.5; }
+  .card .lvl { font-size: 10px; color: #5f7fa6; letter-spacing: 1px; }
+  .card .lvl.new { color: #ffd166; }
+  .card .syn { font-size: 10px; color: #ffd166; letter-spacing: 1px; line-height: 1.5; text-align: center; }
+  .levelup-title { font-size: clamp(22px, 5vw, 34px); font-weight: 800; letter-spacing: 4px; text-shadow: 0 0 20px #7c4dff; margin: 0; }
+  .levelup-sub { color: #9fbde0; font-size: 13px; margin-top: 6px; }
+  .levelup-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+  #pauseMsg { font-size: 34px; letter-spacing: 6px; font-weight: 800; text-shadow: 0 0 24px #38bdf8; }
+  .over-stats { display: flex; gap: 26px; justify-content: center; margin: 18px 0 18px; }
+  .over-stats div { display: flex; flex-direction: column; gap: 4px; }
+  .over-stats b { font-size: 26px; color: #38bdf8; }
+  .over-stats span { font-size: 11px; letter-spacing: 2px; color: #7fa7d9; }
+  /* Hangar (ship / level) */
+  .hangar-panel { max-width: 1040px; max-height: 96vh; overflow-y: auto; padding: 12px 16px; text-align: left; }
+  .hangar-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .hangar-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .hangar-head .levelup-title { font-size: clamp(20px, 3vw, 28px); }
+  .hangar-head .credits { margin-top: 0; }
+  .hangar-top .row-buttons { margin: 0; }
+  .hangar-top .btn { padding: 8px 20px; font-size: 14px; }
+  .hangar-grid { display: grid; grid-template-columns: minmax(210px, 290px) 1fr 1fr; gap: 12px; align-items: start; }
+  .shop-head { margin: 8px 0 0; font-size: 10px; letter-spacing: 2px; color: #ffd166; text-align: left; }
+  #shipPick { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 6px 0 2px; }
+  .ship {
+    pointer-events: auto; cursor: pointer; font-family: inherit; color: inherit;
+    width: auto; padding: 5px 4px; border-radius: 8px;
+    background: linear-gradient(180deg, #101c33, #0a1322); border: 1px solid #2b4263;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+  }
+  .ship:hover { border-color: #38bdf8; }
+  .ship.sel { border-color: #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, .4); }
+  .ship.locked { opacity: .55; border-style: dashed; }
+  .ship-icon { font-size: 15px; line-height: 1.1; }
+  .ship-name { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #e8f1ff; }
+  .ship-desc { font-size: 9px; color: #9fbde0; line-height: 1.3; }
+  .ship-state { font-size: 8px; letter-spacing: 1px; color: #ffd166; }
+  #shipMsg { min-height: 12px; font-size: 10px; color: #ffd166; margin: 2px 0; }
+  #trinketLine { font-size: 10px; letter-spacing: 1px; color: #9fbde0; margin-top: 2px; }
+  #perkList, #trinketList { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 0; text-align: left; }
+  .perk {
+    display: flex; align-items: center; gap: 6px; padding: 4px 6px;
+    background: linear-gradient(180deg, #101c33, #0a1322);
+    border: 1px solid #2b4263; border-radius: 8px;
+  }
+  .perk-icon { font-size: 16px; width: 20px; text-align: center; }
+  .perk-info { flex: 1; min-width: 0; }
+  .perk-name { font-size: 10px; font-weight: 700; letter-spacing: .5px; color: #e8f1ff; line-height: 1.25; }
+  .perk-lv { color: #7fa7d9; font-weight: 400; margin-left: 4px; font-size: 9px; white-space: nowrap; }
+  .perk-desc { font-size: 9px; color: #9fbde0; margin-top: 1px; line-height: 1.3; }
+  .perk .btn { flex: none; min-width: 46px; padding: 4px 6px; font-size: 9px; letter-spacing: 0; border-radius: 6px; }
+  /* Ship stats panel */
+  #statPanel {
+    position: fixed; right: 12px; top: 76px; width: 184px; display: none; z-index: 5;
+    padding: 7px 10px; pointer-events: none; max-height: calc(100vh - 100px); overflow: hidden;
+    background: rgba(6, 12, 24, .42); border: 1px solid rgba(43, 66, 99, .55); border-radius: 10px;
+  }
+  #statPanel.show { display: block; }
+  #statPanel .stat-title { font-size: 9px; letter-spacing: 2px; color: #a9c6e6; margin-bottom: 4px; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+  .stat-row { display: flex; justify-content: space-between; gap: 8px; font-size: 10px; line-height: 1.6; }
+  .stat-row span { color: #b9d2ee; letter-spacing: 1px; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+  .stat-row b { color: #f2f7ff; font-weight: 700; text-shadow: 0 1px 2px rgba(0, 0, 0, .9); }
+  /* Build slots */
+  #build { position: absolute; left: 16px; bottom: 30px; display: none; flex-direction: column; gap: 6px; }
+  .build-line { display: flex; align-items: center; gap: 8px; }
+  .build-label { font-size: 10px; letter-spacing: 1px; color: #7fa7d9; width: 28px; }
+  .build-row { display: flex; gap: 4px; }
+  .slot {
+    position: relative; width: 34px; height: 34px; border-radius: 8px;
+    border: 1px solid #2b4263; background: rgba(10, 19, 34, .8);
+    display: flex; align-items: center; justify-content: center; font-size: 17px;
+  }
+  .slot.empty { opacity: .3; font-size: 14px; }
+  .slot.fused { border-color: #ffd166; box-shadow: 0 0 10px rgba(255, 209, 102, .45); }
+  .slot .lv { position: absolute; right: 2px; bottom: 0; font-size: 9px; font-weight: 700; color: #ffd166; }
+  #emp { position: absolute; right: 16px; bottom: 30px; width: 170px; display: none; text-align: right; }
+  .emp-label { font-size: 10px; letter-spacing: 1px; color: #9fbde0; margin-bottom: 4px; }
+  .emp-bar { height: 8px; background: #0d1626; border: 1px solid #22344f; border-radius: 4px; overflow: hidden; }
+  #empfill { height: 100%; width: 100%; background: linear-gradient(90deg, #7c4dff, #38bdf8); }
+  #empfill.ready { background: linear-gradient(90deg, #1de9b6, #7fe7ff); box-shadow: 0 0 10px #38bdf8; }
+  @media (max-height: 640px) {
+    .panel { padding: 12px; }
+    .title { font-size: clamp(26px, 7vh, 44px); margin-bottom: 2px; }
+    .subtitle { margin-bottom: 10px; }
+    .help { font-size: 11px; line-height: 1.55; margin-bottom: 12px; max-height: 26vh; overflow-y: auto; }
+    .credits { margin-top: 10px; }
+    .hangar-head .credits { margin-top: 0; }
+    .btn { padding: 10px 26px; font-size: 15px; }
+  }
+  @media (max-width: 760px) {
+    .hangar-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .card { width: 45%; padding: 14px 8px 10px; }
+    .hull .bar { width: 24vw; }
+    #timer { font-size: 17px; }
+    #statPanel { width: 150px; padding: 6px 8px; }
+    .stat-row { font-size: 9px; line-height: 1.55; }
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="top">
+    <div class="hull">
+      <div class="label">HULL</div>
+      <div class="bar"><div id="hpfill"></div></div>
+      <div id="hptext">100</div>
+    </div>
+    <div id="timer">00:00</div>
+    <div class="stats">Kills <b id="kills">0</b> · Lv <b id="lvl">1</b> · Luck <b id="luck">0</b></div>
+  </div>
+  <div id="statPanel">
+    <div class="stat-title">SHIP STATS [TAB]</div>
+    <div id="statList"></div>
+  </div>
+  <div id="build">
+    <div class="build-line"><span class="build-label">WPN</span><div class="build-row" id="buildWeapons"></div></div>
+    <div class="build-line"><span class="build-label">MOD</span><div class="build-row" id="buildModules"></div></div>
+  </div>
+  <div id="emp">
+    <div class="emp-label" id="empText">EMP READY [SPACE]</div>
+    <div class="emp-bar"><div id="empfill"></div></div>
+  </div>
+  <div id="xpbar">
+    <div id="xpfill"></div>
+    <div id="xptext">XP 0 / 6</div>
+  </div>
+</div>
+
+<div id="title" class="overlay show">
+  <div class="panel">
+    <h1 class="title">VOID SURVIVOR</h1>
+    <div class="subtitle">SURVIVE THE SWARM · SHOOT AUTOMATICALLY</div>
+    <div class="help">
+      <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys to move — or touch and drag<br>
+      Your ship fires by itself at the nearest enemy.<br>
+      Collect blue data crystals to level up and pick weapons and modules.<br>
+      Hold up to 5 weapons and 5 modules. Every level adds more power.<br>
+      Two linked items at Lv 5 fuse into one and free a slot.<br>
+      At 15:00 the swarm flees and a DREADNOUGHT arrives. Kill it and the waves come back stronger.<br>
+      More bosses arrive at 30:00, 45:00, and so on. Survive as long as you can.<br>
+      You earn rerolls over time and from each boss. You can skip a card for free.<br>
+      Luck raises the odds of a free-level can and of a flashing gold runner. Kill the runner for credits.<br>
+      Press <kbd>Space</kbd> in a run to fire an EMP: it damages, stuns, and pushes enemies, and clears their shots. Upgrade it in PERKS.<br>
+      Explore the round map for credit caches, repair pods, and data stashes. Watch the minimap at the bottom left.<br>
+      Stand in a teal TRACKER ring until it fills to get a free upgrade. The map edge is a purple ring.<br>
+      Press START or Space to open the SHIP / LEVEL page. Pick a ship, buy upgrades, then press LAUNCH or Space to start.<br>
+      PERKS last forever. TRINKETS help for one run only. More ships unlock with credits.<br>
+      <kbd>P</kbd> pause · <kbd>Tab</kbd> ship stats · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick · <kbd>R</kbd> reroll · <kbd>Space</kbd> skip card / EMP
+    </div>
+    <div class="row-buttons">
+      <button id="titleStartBtn" class="btn">START</button>
+    </div>
+    <div class="credits">CREDITS <b id="titleCredits">0</b></div>
+    <div id="buildTag" style="margin-top:8px;font-size:10px;letter-spacing:2px;color:#5f7fa6;">BUILD 2026-12-28.15</div>
+  </div>
+</div>
+
+<div id="hangar" class="overlay">
+  <div class="panel hangar-panel">
+    <div class="hangar-top">
+      <div class="hangar-head">
+        <h2 class="levelup-title">SHIP / LEVEL</h2>
+        <div class="credits">CREDITS <b id="hangarCredits">0</b></div>
+      </div>
+      <div class="row-buttons">
+        <button id="launchBtn" class="btn">LAUNCH [SPACE]</button>
+        <button id="backBtn" class="btn alt">BACK</button>
+      </div>
+    </div>
+    <div class="hangar-grid">
+      <div>
+        <div class="shop-head" style="margin-top:0">CHOOSE YOUR SHIP</div>
+        <div id="shipPick"></div>
+        <div id="shipMsg"></div>
+        <div id="trinketLine">NO TRINKETS FOR THE NEXT RUN</div>
+      </div>
+      <div>
+        <div class="shop-head" style="margin-top:0">PERKS · KEEP FOREVER</div>
+        <div id="perkList"></div>
+      </div>
+      <div>
+        <div class="shop-head" style="margin-top:0">TRINKETS · ONE RUN ONLY</div>
+        <div id="trinketList"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="levelup" class="overlay">
+  <div class="panel">
+    <h2 class="levelup-title">LEVEL UP</h2>
+    <div class="levelup-sub" id="levelupSub">Choose one upgrade</div>
+    <div id="cards"></div>
+    <div class="levelup-actions">
+      <button id="rerollBtn" class="btn alt small">REROLL (2) [R]</button>
+      <button id="skipBtn" class="btn alt small">SKIP [SPACE]</button>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="overlay">
+  <div id="pauseMsg">PAUSED</div>
+</div>
+
+<div id="gameover" class="overlay">
+  <div class="panel">
+    <h1 class="title" id="goTitle">SHIP LOST</h1>
+    <div class="subtitle" id="goSub">THE VOID CLAIMS ANOTHER PILOT</div>
+    <div class="over-stats">
+      <div><b id="goTime">00:00</b><span>TIME</span></div>
+      <div><b id="goKills">0</b><span>KILLS</span></div>
+      <div><b id="goLevel">1</b><span>LEVEL</span></div>
+    </div>
+    <div class="reward">CREDITS EARNED <b id="goCredits">+0</b> · TOTAL <b id="goTotal">0</b></div>
+    <div class="row-buttons">
+      <button id="hangarBtn" class="btn">SHIP / LEVEL</button>
+      <button id="titleBtn" class="btn alt">TITLE</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var err = '';
+  window.addEventListener('error', function (e) { if (!err) err = (e && e.message) || 'Script error'; });
+  window.addEventListener('load', function () {
+    if (window.__voidSurvivor || window.__voidStale) return;
+    var p = document.querySelector('#title .panel');
+    if (!p || document.getElementById('loadErr')) return;
+    var el = document.createElement('div');
+    el.id = 'loadErr';
+    el.style.cssText = 'margin-top:10px;font-size:12px;color:#ff6b81;line-height:1.5;';
+    el.textContent = 'The game script did not load. Press reload. ' + (err ? '(' + err + ')' : '');
+    p.appendChild(el);
+  });
+})();
+</script>
+<script src="game.js?v=2026-12-28.15"></script>
+</body>
+</html>
