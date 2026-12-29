@@ -934,7 +934,119 @@ let trackers = [], pickups = [], floatTexts = [], flames = [];
 let nextId = 1;
 let currentChoices = [];
 
-// 16 Base Weapons + 23 Base Modules
+// 7-tier card rarity system (boosted by player.luck)
+const RARITIES = [
+  { id: 'common',    name: 'COMMON',    color: '#94a3b8', mult: 1.0,  rolls: 1, weight: 50 },
+  { id: 'uncommon',  name: 'UNCOMMON',  color: '#4ade80', mult: 1.3,  rolls: 1, weight: 25 },
+  { id: 'rare',      name: 'RARE',      color: '#38bdf8', mult: 1.65, rolls: 2, weight: 13 },
+  { id: 'epic',      name: 'EPIC',      color: '#c084fc', mult: 2.1,  rolls: 2, weight: 7 },
+  { id: 'legendary', name: 'LEGENDARY', color: '#fbbf24', mult: 2.75, rolls: 3, weight: 3.3 },
+  { id: 'divine',    name: 'DIVINE',    color: '#f472b6', mult: 3.6,  rolls: 3, weight: 1.3 },
+  { id: 'godlike',   name: 'GODLIKE',   color: '#fef08a', mult: 4.8,  rolls: 4, weight: 0.4 },
+];
+const PIERCE_WPNS = new Set(['multi', 'flak', 'turret', 'boomerang']);
+
+function rollRarity(luck) {
+  const effLuck = Math.min(20, Math.max(0, luck || 0));
+  let total = 0;
+  const weights = RARITIES.map((r, idx) => {
+    const w = r.weight * (1 + effLuck * idx * 0.14);
+    total += w;
+    return w;
+  });
+  let pick = Math.random() * total;
+  for (let i = 0; i < RARITIES.length; i++) {
+    pick -= weights[i];
+    if (pick <= 0) return RARITIES[i];
+  }
+  return RARITIES[0];
+}
+
+function wpnStat(id) {
+  if (!player || !player.wpnStats) return { dmg: 1, proj: 0, size: 1, speed: 1, pierce: 0 };
+  const ws = player.wpnStats[id];
+  return ws || { dmg: 1, proj: 0, size: 1, speed: 1, pierce: 0 };
+}
+
+function ensureWpnStat(id) {
+  if (!player.wpnStats[id]) player.wpnStats[id] = { dmg: 1, proj: 0, size: 1, speed: 1, pierce: 0 };
+  return player.wpnStats[id];
+}
+
+function applyWpnBoosts(id, boosts) {
+  const ws = ensureWpnStat(id);
+  for (const b of boosts) {
+    if (b.k === 'dmg') ws.dmg = Math.min(6.0, ws.dmg + b.v);
+    else if (b.k === 'proj') ws.proj = Math.min(8, ws.proj + b.v);
+    else if (b.k === 'size') ws.size = Math.min(2.6, ws.size + b.v);
+    else if (b.k === 'speed') ws.speed = Math.min(3.0, ws.speed + b.v);
+    else if (b.k === 'pierce') ws.pierce = Math.min(8, ws.pierce + b.v);
+  }
+}
+
+function rollWeaponBoosts(u, rar) {
+  const pool = ['dmg', 'proj', 'size', 'speed'];
+  if (PIERCE_WPNS.has(u.id) || (u.fuse && u.fuse.some(x => PIERCE_WPNS.has(x)))) pool.push('pierce');
+  const out = [];
+  const count = Math.min(pool.length, rar.rolls);
+  for (let i = 0; i < count; i++) {
+    const k = pool.splice(randInt(0, pool.length - 1), 1)[0];
+    if (k === 'dmg') {
+      const v = Math.round(11 * rar.mult) / 100;
+      out.push({ k, v, label: '+' + Math.round(v * 100) + '% Weapon Damage' });
+    } else if (k === 'proj') {
+      const v = Math.max(1, Math.floor(rar.mult * 0.55));
+      out.push({ k, v, label: '+' + v + (v === 1 ? ' Projectile / Count' : ' Projectiles / Count') });
+    } else if (k === 'size') {
+      const v = Math.round(8 * rar.mult) / 100;
+      out.push({ k, v, label: '+' + Math.round(v * 100) + '% Weapon Size' });
+    } else if (k === 'speed') {
+      const v = Math.round(8 * rar.mult) / 100;
+      out.push({ k, v, label: '+' + Math.round(v * 100) + '% Attack Speed' });
+    } else if (k === 'pierce') {
+      const v = Math.max(1, Math.floor(rar.mult * 0.5));
+      out.push({ k, v, label: '+' + v + ' Pierce' });
+    }
+  }
+  return out;
+}
+
+function modBoostLabels(u, m) {
+  if (u.fuse) {
+    return modBoostLabels(ITEM_BY_ID[u.fuse[0]], m).concat(modBoostLabels(ITEM_BY_ID[u.fuse[1]], m));
+  }
+  const id = u.id;
+  const ri = v => Math.max(1, Math.round(v));
+  if (id === 'dmg') return ['+' + Math.round(18 * m) + '% Damage'];
+  if (id === 'rate') return ['+' + Math.round(14 * m) + '% Attack Speed'];
+  if (id === 'bspeed') return ['+' + Math.round(18 * m) + '% Bullet Speed'];
+  if (id === 'pierce') return ['+' + ri(0.75 * m) + ' Pierce'];
+  if (id === 'speed') return ['+' + Math.round(8 * m) + '% Move Speed'];
+  if (id === 'hull') return ['+' + Math.round(22 * m) + ' Max Hull & Repair'];
+  if (id === 'magnet') return ['+' + Math.round(30 * m) + '% Pickup Range'];
+  if (id === 'xp') return ['+' + Math.round(16 * m) + '% XP Gain'];
+  if (id === 'crit') return ['+' + Math.round(6 * m) + '% Crit Chance'];
+  if (id === 'focus') return ['+' + (Math.round(22 * m) / 100).toFixed(2) + 'x Crit Damage'];
+  if (id === 'armor') return ['+' + ri(0.7 * m) + ' Armor'];
+  if (id === 'regen') return ['+' + (Math.round(5 * m) / 10).toFixed(1) + ' Hull Repair/s'];
+  if (id === 'healbot') return ['+' + ri(0.7 * m) + ' Healing Bot'];
+  if (id === 'vamp') return ['+' + ri(0.75 * m) + ' Vampirism'];
+  if (id === 'cryo') return ['+' + ri(0.75 * m) + ' Cryo Slow'];
+  if (id === 'range') return ['+' + Math.round(10 * m) + '% Attack Range'];
+  if (id === 'repair') return ['Restore ' + Math.round(40 * m) + ' Hull Now'];
+  if (id === 'thorns') return ['+' + ri(0.75 * m) + ' Thorns'];
+  if (id === 'leech') return ['+' + ri(0.75 * m) + ' Kill Repair'];
+  if (id === 'shield') return ['+' + ri(0.7 * m) + ' Shield Tier'];
+  if (id === 'credits') return ['+' + Math.round(9 * m) + '% Credits'];
+  if (id === 'luck') return ['+' + ri(0.75 * m) + ' Luck'];
+  if (id === 'area') return ['+' + Math.round(12 * m) + '% Weapon & Shot Size'];
+  if (id === 'haste') return ['+' + Math.round(10 * m) + '% Cooldown Speed'];
+  if (id === 'bounty') return ['+' + ri(0.7 * m) + ' Luck, +' + Math.round(12 * m) + '% Credits'];
+  if (id === 'overdrive') return ['+' + ri(0.75 * m) + ' Kill Frenzy'];
+  return [u.desc];
+}
+
+// 16 Base Weapons + 26 Base Modules
 const BASE_UPGRADES = [
   // --- 16 weapons
   { id: 'multi',     slot: 'weapon', name: 'SIDE CANNONS',    icon: '🔫', desc: '+1 bullet per shot',                    apply: st => { st.shots += 1; } },
@@ -953,33 +1065,33 @@ const BASE_UPGRADES = [
   { id: 'flak',      slot: 'weapon', name: 'SHRAPNEL FLAK',   icon: '🧨', desc: 'Cone blast of molten shrapnel shards',  apply: st => { st.flak += 1; } },
   { id: 'saw',       slot: 'weapon', name: 'PLASMA SAWS',     icon: '⚙️', desc: '+1 giant spinning plasma sawblade',     apply: st => { st.saw += 1; } },
   { id: 'flamer',    slot: 'weapon', name: 'PLASMA TORCH',    icon: '🔥', desc: 'Searing cone of continuous plasma fire', apply: st => { st.flamer += 1; } },
-  // --- 26 modules
-  { id: 'dmg',       slot: 'module', name: 'DAMAGE UP',          icon: '🔥', desc: '+25% weapon damage',                 apply: st => { st.damage *= 1.25; } },
-  { id: 'rate',      slot: 'module', name: 'ATTACK SPEED',       icon: '⚡', desc: '+18% attack speed (fire rate)',      apply: st => { st.fireRate *= 1.18; } },
-  { id: 'bspeed',    slot: 'module', name: 'BULLET SPEED',       icon: '💨', desc: '+22% bullet and projectile speed',   apply: st => { st.bulletSpeed *= 1.22; } },
-  { id: 'pierce',    slot: 'module', name: 'PIERCING ROUNDS',    icon: '➤',  desc: 'Shots pierce +1 enemy',              apply: st => { st.pierce += 1; } },
-  { id: 'speed',     slot: 'module', name: 'THRUSTERS',          icon: '🛸', desc: '+10% ship speed',                    apply: st => { st.speed *= 1.10; } },
-  { id: 'hull',      slot: 'module', name: 'HULL PLATING',       icon: '🛡️', desc: '+25 max hull, repair 25',            apply: st => { st.maxHp += 25; } },
-  { id: 'magnet',    slot: 'module', name: 'TRACTOR BEAM',       icon: '🧲', desc: '+40% pickup range',                  apply: st => { st.pickup *= 1.4; } },
-  { id: 'xp',        slot: 'module', name: 'DATA UPLINK',        icon: '💠', desc: '+20% XP gain',                       apply: st => { st.xpMult += 0.2; } },
-  { id: 'crit',      slot: 'module', name: 'CRIT CHANCE',        icon: '🎯', desc: '+8% critical hit chance',            apply: st => { st.crit += 0.08; } },
-  { id: 'focus',     slot: 'module', name: 'CRIT DAMAGE',        icon: '🔍', desc: '+0.25x critical hit damage',         apply: st => { st.critMult += 0.25; } },
-  { id: 'armor',     slot: 'module', name: 'ABLATIVE ARMOR',     icon: '🧱', desc: 'Take 8% less damage',                apply: st => { st.armor += 1; } },
-  { id: 'regen',     slot: 'module', name: 'NANO REPAIR',        icon: '💚', desc: 'Repair 0.6 hull per second',         apply: st => { st.regen += 0.6; } },
-  { id: 'healbot',   slot: 'module', name: 'HEALING BOTS',       icon: '🩺', desc: '+1 orbiting bot that repairs hull',  apply: st => { st.healbots += 1; } },
-  { id: 'vamp',      slot: 'module', name: 'VAMPIRISM',          icon: '🧛', desc: 'Steal hull HP on every hit & kill',  apply: st => { st.vamp += 1; } },
-  { id: 'cryo',      slot: 'module', name: 'CRYO FIELD',         icon: '❄️', desc: 'Enemies near you move slower',       apply: st => { st.cryo += 1; } },
-  { id: 'range',     slot: 'module', name: 'LONG-RANGE SENSORS', icon: '📡', desc: '+12% attack range',                  apply: st => { st.range *= 1.12; } },
-  { id: 'repair',    slot: 'module', name: 'FIELD REPAIR',       icon: '🔧', desc: 'Restore 45 hull right now',          apply: () => {} },
-  { id: 'thorns',    slot: 'module', name: 'THORNS PLATING',     icon: '🦔', desc: 'Damage foes on contact & burst on hit/shield', apply: st => { st.thorns += 1; } },
-  { id: 'leech',     slot: 'module', name: 'LEECH CORE',         icon: '🩸', desc: 'Repair hull for each kill',          apply: st => { st.leech += 1; } },
-  { id: 'shield',    slot: 'module', name: 'ENERGY SHIELD',      icon: '🔵', desc: 'Blocks one hit, then recharges',     apply: st => { st.shield += 1; } },
-  { id: 'credits',   slot: 'module', name: 'SCRAP HARVESTER',    icon: '🪙', desc: '+10% credits from the run',          apply: st => { st.creditMult += 0.10; } },
-  { id: 'luck',      slot: 'module', name: 'LUCKY DICE',         icon: '🎲', desc: '+1 luck: better drops & rare foes',  apply: st => { st.luck += 1; } },
-  { id: 'area',      slot: 'module', name: 'WEAPON SIZE',        icon: '✴️', desc: '+15% weapon, shot, and blast size',  apply: st => { st.area *= 1.15; } },
-  { id: 'haste',     slot: 'module', name: 'OVERCLOCK BUS',      icon: '⏱️', desc: '+12% weapon cooldown speed',         apply: st => { st.haste *= 1.12; } },
-  { id: 'bounty',    slot: 'module', name: 'TREASURE RADAR',     icon: '🧭', desc: '+1 luck and +15% credits',           apply: st => { st.luck += 1; st.creditMult += 0.15; } },
-  { id: 'overdrive', slot: 'module', name: 'FRENZY CORE',        icon: '⚡', desc: 'Kills stack up to +25% fire rate',   apply: st => { st.overdrive += 1; } },
+  // --- 26 modules (scale with rarity multiplier m)
+  { id: 'dmg',       slot: 'module', name: 'DAMAGE UP',          icon: '🔥', desc: 'Boosts all weapon damage',            apply: (st, m = 1) => { st.damage *= (1 + 0.18 * m); } },
+  { id: 'rate',      slot: 'module', name: 'ATTACK SPEED',       icon: '⚡', desc: 'Faster main weapon fire rate',        apply: (st, m = 1) => { st.fireRate *= (1 + 0.14 * m); } },
+  { id: 'bspeed',    slot: 'module', name: 'BULLET SPEED',       icon: '💨', desc: 'Faster bullets and projectiles',      apply: (st, m = 1) => { st.bulletSpeed *= (1 + 0.18 * m); } },
+  { id: 'pierce',    slot: 'module', name: 'PIERCING ROUNDS',    icon: '➤',  desc: 'Shots pierce extra enemies',          apply: (st, m = 1) => { st.pierce += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'speed',     slot: 'module', name: 'THRUSTERS',          icon: '🛸', desc: 'Faster ship movement speed',          apply: (st, m = 1) => { st.speed *= (1 + 0.08 * m); } },
+  { id: 'hull',      slot: 'module', name: 'HULL PLATING',       icon: '🛡️', desc: 'Raises max hull and repairs',         apply: (st, m = 1) => { st.maxHp += Math.round(22 * m); } },
+  { id: 'magnet',    slot: 'module', name: 'TRACTOR BEAM',       icon: '🧲', desc: 'Wider crystal pickup range',          apply: (st, m = 1) => { st.pickup *= (1 + 0.30 * m); } },
+  { id: 'xp',        slot: 'module', name: 'DATA UPLINK',        icon: '💠', desc: 'Bonus XP from crystals',              apply: (st, m = 1) => { st.xpMult += 0.16 * m; } },
+  { id: 'crit',      slot: 'module', name: 'CRIT CHANCE',        icon: '🎯', desc: 'Higher critical hit chance',          apply: (st, m = 1) => { st.crit += 0.06 * m; } },
+  { id: 'focus',     slot: 'module', name: 'CRIT DAMAGE',        icon: '🔍', desc: 'Stronger critical hit damage',        apply: (st, m = 1) => { st.critMult += 0.22 * m; } },
+  { id: 'armor',     slot: 'module', name: 'ABLATIVE ARMOR',     icon: '🧱', desc: 'Reduces incoming damage',             apply: (st, m = 1) => { st.armor += Math.max(1, Math.round(0.7 * m)); } },
+  { id: 'regen',     slot: 'module', name: 'NANO REPAIR',        icon: '💚', desc: 'Passive hull repair over time',       apply: (st, m = 1) => { st.regen += 0.5 * m; } },
+  { id: 'healbot',   slot: 'module', name: 'HEALING BOTS',       icon: '🩺', desc: 'Orbiting bots that repair hull',      apply: (st, m = 1) => { st.healbots += Math.max(1, Math.round(0.7 * m)); } },
+  { id: 'vamp',      slot: 'module', name: 'VAMPIRISM',          icon: '🧛', desc: 'Steal hull HP on hits & kills',       apply: (st, m = 1) => { st.vamp += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'cryo',      slot: 'module', name: 'CRYO FIELD',         icon: '❄️', desc: 'Slows enemies near your ship',        apply: (st, m = 1) => { st.cryo += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'range',     slot: 'module', name: 'LONG-RANGE SENSORS', icon: '📡', desc: 'Extends weapon targeting range',      apply: (st, m = 1) => { st.range *= (1 + 0.10 * m); } },
+  { id: 'repair',    slot: 'module', name: 'FIELD REPAIR',       icon: '🔧', desc: 'Instant hull restoration',            apply: () => {} },
+  { id: 'thorns',    slot: 'module', name: 'THORNS PLATING',     icon: '🦔', desc: 'Contact damage & hit/shield burst',   apply: (st, m = 1) => { st.thorns += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'leech',     slot: 'module', name: 'LEECH CORE',         icon: '🩸', desc: 'Repairs hull for each kill',          apply: (st, m = 1) => { st.leech += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'shield',    slot: 'module', name: 'ENERGY SHIELD',      icon: '🔵', desc: 'Blocks a hit, then recharges',        apply: (st, m = 1) => { st.shield += Math.max(1, Math.round(0.7 * m)); } },
+  { id: 'credits',   slot: 'module', name: 'SCRAP HARVESTER',    icon: '🪙', desc: 'Bonus credits from the run',          apply: (st, m = 1) => { st.creditMult += 0.09 * m; } },
+  { id: 'luck',      slot: 'module', name: 'LUCKY DICE',         icon: '🎲', desc: 'Rarer cards, better drops & runners', apply: (st, m = 1) => { st.luck += Math.max(1, Math.round(0.75 * m)); } },
+  { id: 'area',      slot: 'module', name: 'WEAPON SIZE',        icon: '✴️', desc: 'Larger shots, blasts, and orbiters',  apply: (st, m = 1) => { st.area *= (1 + 0.12 * m); } },
+  { id: 'haste',     slot: 'module', name: 'OVERCLOCK BUS',      icon: '⏱️', desc: 'Faster weapon cooldowns',             apply: (st, m = 1) => { st.haste *= (1 + 0.10 * m); } },
+  { id: 'bounty',    slot: 'module', name: 'TREASURE RADAR',     icon: '🧭', desc: 'Raises both luck and credits',        apply: (st, m = 1) => { st.luck += Math.max(1, Math.round(0.7 * m)); st.creditMult += 0.12 * m; } },
+  { id: 'overdrive', slot: 'module', name: 'FRENZY CORE',        icon: '⚡', desc: 'Kills stack bonus fire rate',         apply: (st, m = 1) => { st.overdrive += Math.max(1, Math.round(0.75 * m)); } },
 ];
 
 const ITEM_BY_ID = {};
@@ -1008,9 +1120,9 @@ const FUSED_UPGRADES = [
   { id: 'bloodmed',  slot: 'module', fuse: ['healbot', 'vamp'],     name: 'BLOOD MEDIC ARRAY', icon: '🩺', desc: 'Fused: Healing Bots + Vampirism' },
 ].map(f => ({
   ...f,
-  apply: st => {
-    ITEM_BY_ID[f.fuse[0]].apply(st);
-    ITEM_BY_ID[f.fuse[1]].apply(st);
+  apply: (st, m = 1) => {
+    ITEM_BY_ID[f.fuse[0]].apply(st, m);
+    ITEM_BY_ID[f.fuse[1]].apply(st, m);
   },
 }));
 for (const u of FUSED_UPGRADES) ITEM_BY_ID[u.id] = u;
@@ -1061,7 +1173,7 @@ const ENEMY_TYPES = {
   swarmer:  { r: 8,  hp: 8,    speed: 132, dmg: 5,  xp: 1,  color: '#4ade80' },
   splitter: { r: 18, hp: 46,   speed: 78,  dmg: 12, xp: 4,  color: '#2dd4bf' },
   spitter:  { r: 16, hp: 34,   speed: 70,  dmg: 9,  xp: 3,  color: '#fde047' },
-  boss:     { r: 50, hp: 3200, speed: 44,  dmg: 28, xp: 48, color: '#ff2e63' },
+  boss:     { r: 50, hp: 6500, speed: 48,  dmg: 32, xp: 55, color: '#ff2e63' },
   runner:   { r: 13, hp: 32,   speed: 158, dmg: 0,  xp: 0,  color: '#ffe066' },
 };
 
@@ -1141,7 +1253,12 @@ function recompute() {
   const st = baseStats();
   for (const u of UPGRADES) {
     const lvl = player.taken[u.id] || 0;
-    for (let i = 0; i < lvl; i++) u.apply(st);
+    if (!lvl) continue;
+    const rolls = (player.modRolls && player.modRolls[u.id]) || null;
+    for (let i = 0; i < lvl; i++) {
+      const m = rolls && rolls[i] !== undefined ? rolls[i] : 1;
+      u.apply(st, m);
+    }
   }
   const active = [];
   for (const s of SYNERGIES) {
@@ -1160,6 +1277,13 @@ function recompute() {
   st.area = Math.min(3.0, st.area);
   st.haste = Math.min(3.5, st.haste);
   st.crit = Math.min(1.0, st.crit);
+  if (st.drones > 0) st.drones += wpnStat('drone').proj;
+  if (st.swarm > 0) st.swarm += wpnStat('swarm').proj;
+  if (st.saw > 0) st.saw += wpnStat('saw').proj;
+  st.healbots = Math.min(10, st.healbots);
+  st.drones = Math.min(12, st.drones);
+  st.swarm = Math.min(10, st.swarm);
+  st.saw = Math.min(8, st.saw);
   for (const k in st) player[k] = st[k];
   if (player.hp > player.maxHp) player.hp = player.maxHp;
   return active;
@@ -1283,7 +1407,7 @@ function resetRun(trinkets) {
 
   player = {
     x: 0, y: 0, r: 15, angle: -Math.PI / 2,
-    hp: 100, taken: {},
+    hp: 100, taken: {}, wpnStats: {}, modRolls: {},
     fireTimer: 0.25, missileTimer: 1.1, novaTimer: 1.8, chainTimer: 0.7,
     laserTimer: 0.9, mineTimer: 1.3, boomerangTimer: 0.9, strikeTimer: 1.3,
     vortexTimer: 3.2, turretTimer: 2.2,
@@ -1366,7 +1490,11 @@ function rollChoices() {
   });
   const out = [];
   while (out.length < 3 && pool.length) {
-    out.push(pool.splice(randInt(0, pool.length - 1), 1)[0]);
+    const u = pool.splice(randInt(0, pool.length - 1), 1)[0];
+    const rar = rollRarity(player.luck);
+    const boosts = u.slot === 'weapon' ? rollWeaponBoosts(u, rar) : [];
+    const labels = u.slot === 'weapon' ? boosts.map(b => b.label) : modBoostLabels(u, rar.mult);
+    out.push({ u, rar, boosts, labels });
   }
   return out;
 }
@@ -1402,16 +1530,29 @@ function openLevelUp() {
 function showChoices() {
   currentChoices = rollChoices();
   cardsEl.textContent = '';
-  currentChoices.forEach((u, i) => {
+  currentChoices.forEach((choice, i) => {
+    const { u, rar, labels } = choice;
     const lv = player.taken[u.id] || 0;
-    const btn = mkEl('button', 'card ' + (u.fuse ? 'fused' : (u.slot === 'weapon' ? 'wpn' : 'mod')));
+    const btn = mkEl('button', 'card ' + (u.fuse ? 'fused ' : (u.slot === 'weapon' ? 'wpn ' : 'mod ')) + 'rar-' + rar.id);
     const hints = synergyHints(u);
     btn.appendChild(mkEl('div', 'key', String(i + 1)));
+    const rBadge = mkEl('div', 'rarity', rar.name);
+    rBadge.style.color = rar.color;
+    btn.appendChild(rBadge);
     btn.appendChild(mkEl('div', 'icon', u.icon));
     btn.appendChild(mkEl('div', 'name', u.name));
     btn.appendChild(mkEl('div', 'desc', u.desc));
+    if (labels && labels.length) {
+      const box = mkEl('div', 'boosts');
+      for (const line of labels) {
+        const d = mkEl('div', '', '• ' + line);
+        d.style.color = rar.color;
+        box.appendChild(d);
+      }
+      btn.appendChild(box);
+    }
     btn.appendChild(mkEl('div', 'lvl' + (lv ? '' : ' new'),
-      lv ? ('Lv ' + (lv + 1)) : ('NEW ' + (u.slot === 'weapon' ? 'WEAPON' : 'MODULE'))));
+      lv ? ('Lv ' + lv + ' → Lv ' + (lv + 1)) : ('NEW ' + (u.slot === 'weapon' ? 'WEAPON' : 'MODULE'))));
     if (hints.length) {
       const syn = mkEl('div', 'syn');
       hints.forEach((h, hi) => {
@@ -1447,10 +1588,23 @@ function skipUpgrade() {
 
 function pickUpgrade(i) {
   if (!state.choosing) return;
-  const u = currentChoices[i];
-  if (!u) return;
+  const choice = currentChoices[i];
+  if (!choice) return;
+  const { u, rar, boosts } = choice;
   audio.click();
   player.taken[u.id] = (player.taken[u.id] || 0) + 1;
+  if (u.slot === 'weapon') {
+    if (u.fuse) {
+      applyWpnBoosts(u.fuse[0], boosts);
+      applyWpnBoosts(u.fuse[1], boosts);
+    } else {
+      applyWpnBoosts(u.id, boosts);
+    }
+  } else {
+    if (!player.modRolls[u.id]) player.modRolls[u.id] = [];
+    while (player.modRolls[u.id].length < player.taken[u.id] - 1) player.modRolls[u.id].push(1);
+    player.modRolls[u.id].push(rar.mult);
+  }
   const before = new Set(state.synActive);
   const fused = tryFuse();
   const active = recompute();
@@ -1460,8 +1614,8 @@ function pickUpgrade(i) {
     state.banner = 'SYNERGY: ' + fresh.map(s => s.name).join(' + ');
     state.bannerLife = 3;
   }
-  if (u.id === 'hull') player.hp = Math.min(player.maxHp, player.hp + 25);
-  if (u.id === 'repair') player.hp = Math.min(player.maxHp, player.hp + 45);
+  if (u.id === 'hull') player.hp = Math.min(player.maxHp, player.hp + Math.round(22 * rar.mult));
+  if (u.id === 'repair') player.hp = Math.min(player.maxHp, player.hp + Math.round(40 * rar.mult));
   renderBuild();
   state.pendingLevels -= 1;
   levelupEl.classList.remove('show');
@@ -1597,15 +1751,15 @@ function spawnEnemy(type, opts = {}) {
   const base = ENEMY_TYPES[type];
   const isRunner = type === 'runner';
   const elite = !isRunner && type !== 'boss' && Math.random() < Math.min(0.24, Math.max(0, (t - 150) / 1600));
-  // Smooth polynomial HP scaling (no impossible exponential wall) and capped speed scaling
+  // Tuned polynomial HP & damage scaling: fun early, challenging mid-to-late
   const hpMult = isRunner
     ? (1 + t / 180)
     : (type === 'boss'
-      ? (1 + t / 140) * (1 + state.bossKills * 0.9)
-      : (1 + t / 50 + Math.pow(t / 165, 2.15)) * (elite ? 2.8 : 1));
-  const dmgMult = isRunner ? 0 : (1 + t / 150);
-  const speedMult = isRunner ? (1 + Math.min(0.6, t / 900)) : (1 + Math.min(1.15, t / 540));
-  const xpVal = Math.max(1, Math.round(base.xp * (elite ? 3 : 1) * (1 + t / 420)));
+      ? (1 + t / 75) * (1 + state.bossKills * 1.25)
+      : (1 + t / 36 + Math.pow(t / 112, 2.55)) * (elite ? 3.1 : 1));
+  const dmgMult = isRunner ? 0 : (1 + t / 92 + Math.pow(t / 340, 1.8));
+  const speedMult = isRunner ? (1 + Math.min(0.6, t / 900)) : (1 + Math.min(1.25, t / 480));
+  const xpVal = Math.max(1, Math.round(base.xp * (elite ? 3 : 1) * (1 + t / 480)));
 
   const e = {
     id: nextId++, type, elite, retreat: false, engaged: false, stun: 0, hitFlash: 0,
@@ -1819,7 +1973,8 @@ function fireBullets() {
     .sort((a, b) => a.d - b.d);
   if (!targets.length) return;
 
-  const n = player.shots;
+  const ws = wpnStat('multi');
+  const n = player.shots + ws.proj;
   const base = Math.atan2(targets[0].e.y - player.y, targets[0].e.x - player.x);
   const ship = SHIP_BY_ID[state.ship] || SHIPS[0];
   for (let i = 0; i < n; i++) {
@@ -1830,7 +1985,7 @@ function fireBullets() {
       ang = base + (i - (n - 1) / 2) * 0.14;
     }
     const crit = Math.random() < player.crit;
-    const sizeScale = Math.min(2.2, 0.5 + 0.5 * player.area);
+    const sizeScale = Math.min(2.5, (0.5 + 0.5 * player.area) * ws.size);
     bullets.push({
       x: player.x + Math.cos(ang) * 18,
       y: player.y + Math.sin(ang) * 18,
@@ -1839,8 +1994,8 @@ function fireBullets() {
       r: (crit ? 7 : 5) * sizeScale,
       crit,
       color: crit ? '#fde047' : ship.stroke,
-      damage: player.damage * (crit ? player.critMult : 1),
-      pierce: player.pierce,
+      damage: player.damage * ws.dmg * (crit ? player.critMult : 1),
+      pierce: player.pierce + ws.pierce,
       life: player.range / player.bulletSpeed, hit: [],
     });
   }
@@ -1851,11 +2006,12 @@ function fireBullets() {
 function fireFlak() {
   const target = nearestEnemy(player.range * 0.8);
   if (!target) return;
+  const ws = wpnStat('flak');
   const base = Math.atan2(target.y - player.y, target.x - player.x);
-  const pellets = 5 + player.flak * 2;
-  const spread = 0.58 * Math.min(1.4, player.area);
+  const pellets = 5 + player.flak * 2 + ws.proj * 2;
+  const spread = 0.58 * Math.min(1.5, player.area * ws.size);
   const spMult = player.bulletSpeed / 680;
-  const sizeScale = Math.min(2.0, 0.5 + 0.5 * player.area);
+  const sizeScale = Math.min(2.3, (0.5 + 0.5 * player.area) * ws.size);
   for (let i = 0; i < pellets; i++) {
     const ang = base + rand(-spread / 2, spread / 2);
     const sp = rand(460, 620) * spMult;
@@ -1868,9 +2024,9 @@ function fireFlak() {
       r: (crit ? 5.5 : 4) * sizeScale,
       crit, flak: true,
       color: crit ? '#fde047' : '#fb7185',
-      damage: player.damage * (0.55 + 0.18 * player.flak) * (crit ? player.critMult : 1),
-      pierce: Math.max(0, player.pierce),
-      life: (0.42 * player.area) / Math.max(1, spMult * 0.75), hit: [],
+      damage: player.damage * ws.dmg * (0.55 + 0.18 * player.flak) * (crit ? player.critMult : 1),
+      pierce: Math.max(0, player.pierce + ws.pierce),
+      life: (0.42 * player.area * ws.size) / Math.max(1, spMult * 0.75), hit: [],
     });
   }
   cam.shake = Math.max(cam.shake, 3);
@@ -1881,52 +2037,57 @@ function fireFlak() {
 function fireRail() {
   const target = nearestEnemy(980);
   if (!target) return;
-  const ang = Math.atan2(target.y - player.y, target.x - player.x);
-  const len = (680 + 55 * player.rail) * Math.min(1.5, player.area);
-  const x2 = player.x + Math.cos(ang) * len;
-  const y2 = player.y + Math.sin(ang) * len;
+  const ws = wpnStat('rail');
+  const baseAng = Math.atan2(target.y - player.y, target.x - player.x);
+  const shots = 1 + Math.min(4, ws.proj);
+  const len = (680 + 55 * player.rail) * Math.min(1.8, player.area * ws.size);
   const crit = Math.random() < (player.crit + 0.15);
-  const dmg = player.damage * (2.2 + 0.75 * player.rail) * (crit ? player.critMult : 1);
-  const width = (12 + 2.5 * player.rail) * player.area;
-  beams.push({ x1: player.x, y1: player.y, x2, y2, life: 0.28, maxLife: 0.28, color: '#38bdf8', width: width * 1.15 });
-  // Shock rings along rail path
-  for (let k = 1; k <= 3; k++) {
-    const t = k * 0.22;
-    rings.push({
-      x: player.x + Math.cos(ang) * len * t,
-      y: player.y + Math.sin(ang) * len * t,
-      r: 0, max: 28 * player.area, life: 0.2, maxLife: 0.2, color: '#7dd3fc',
-    });
+  const dmg = player.damage * ws.dmg * (2.2 + 0.75 * player.rail) * (crit ? player.critMult : 1);
+  const width = (12 + 2.5 * player.rail) * player.area * ws.size;
+  for (let s = 0; s < shots; s++) {
+    const ang = baseAng + (s - (shots - 1) / 2) * 0.16;
+    const x2 = player.x + Math.cos(ang) * len;
+    const y2 = player.y + Math.sin(ang) * len;
+    beams.push({ x1: player.x, y1: player.y, x2, y2, life: 0.28, maxLife: 0.28, color: '#38bdf8', width: width * 1.15 });
+    for (let k = 1; k <= 2; k++) {
+      const t = k * 0.28;
+      rings.push({
+        x: player.x + Math.cos(ang) * len * t,
+        y: player.y + Math.sin(ang) * len * t,
+        r: 0, max: 28 * player.area * ws.size, life: 0.2, maxLife: 0.2, color: '#7dd3fc',
+      });
+    }
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const rr = width + e.r;
+      if (segDist2(e.x, e.y, player.x, player.y, x2, y2) < rr * rr) {
+        damageEnemy(e, dmg, Math.cos(ang) * 280, Math.sin(ang) * 280, crit);
+      }
+    }
   }
   cam.shake = Math.max(cam.shake, 4.5);
   audio.shoot();
-  for (const e of enemies) {
-    if (e.dead) continue;
-    const rr = width + e.r;
-    if (segDist2(e.x, e.y, player.x, player.y, x2, y2) < rr * rr) {
-      damageEnemy(e, dmg, Math.cos(ang) * 280, Math.sin(ang) * 280, crit);
-    }
-  }
 }
 
 function pulseFlamer() {
-  const target = nearestEnemy(320 * player.area);
+  const ws = wpnStat('flamer');
+  const sz = Math.min(2.4, player.area * ws.size);
+  const target = nearestEnemy(320 * sz);
   const base = target ? Math.atan2(target.y - player.y, target.x - player.x) : player.angle;
-  const reach = (195 + 22 * player.flamer) * player.area;
-  const halfCone = 0.44;
-  // Spawn visual flame puffs
-  for (let i = 0; i < 3; i++) {
+  const reach = (195 + 22 * player.flamer) * sz;
+  const halfCone = Math.min(1.05, 0.44 + ws.proj * 0.08);
+  for (let i = 0; i < 3 + Math.min(3, ws.proj); i++) {
     const a = base + rand(-halfCone, halfCone);
-    const sp = rand(260, 420) * player.area;
+    const sp = rand(260, 420) * sz;
     flames.push({
       x: player.x + Math.cos(a) * 18,
       y: player.y + Math.sin(a) * 18,
       vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
-      r: rand(7, 13) * player.area,
+      r: rand(7, 13) * sz,
       life: 0.36, maxLife: 0.36,
     });
   }
-  const dmg = player.damage * (0.38 + 0.16 * player.flamer);
+  const dmg = player.damage * ws.dmg * (0.38 + 0.16 * player.flamer);
   for (const e of enemies) {
     if (e.dead || e.flameCd > 0) continue;
     const dx = e.x - player.x, dy = e.y - player.y;
@@ -1971,11 +2132,12 @@ function makeBoltPoints(x1, y1, x2, y2) {
 }
 
 function fireChain() {
-  const dmg = player.damage * (1 + 0.45 * player.chain);
+  const ws = wpnStat('chain');
+  const dmg = player.damage * ws.dmg * (1 + 0.45 * player.chain);
   const used = new Set();
   let fx = player.x, fy = player.y;
-  for (let i = 0; i < 2 + player.chain; i++) {
-    let best = null, bestD = ((i === 0 ? 540 : 230) * player.area) ** 2;
+  for (let i = 0; i < 2 + player.chain + ws.proj; i++) {
+    let best = null, bestD = ((i === 0 ? 540 : 230) * player.area * ws.size) ** 2;
     for (const e of enemies) {
       if (e.dead || e.retreat || used.has(e.id)) continue;
       const d = dist2(e.x, e.y, fx, fy);
@@ -1991,8 +2153,9 @@ function fireChain() {
 }
 
 function pulseNova() {
-  const radius = (115 + 18 * player.nova) * player.area;
-  const dmg = player.damage * (1 + 0.55 * player.nova);
+  const ws = wpnStat('nova');
+  const radius = (115 + 18 * player.nova) * player.area * ws.size;
+  const dmg = player.damage * ws.dmg * (1 + 0.55 * player.nova) * (1 + ws.proj * 0.25);
   rings.push({ x: player.x, y: player.y, r: 0, max: radius, life: 0.36, maxLife: 0.36, color: '#22d3ee' });
   addParticles(player.x, player.y, '#7fe7ff', 18, 280, true);
   for (const e of enemies) {
@@ -2006,19 +2169,24 @@ function pulseNova() {
 function fireLaser() {
   const target = nearestEnemy(920);
   if (!target) return;
-  const ang = Math.atan2(target.y - player.y, target.x - player.x);
-  const len = (500 + 45 * player.laser) * Math.min(1.4, player.area);
-  const x2 = player.x + Math.cos(ang) * len;
-  const y2 = player.y + Math.sin(ang) * len;
+  const ws = wpnStat('laser');
+  const baseAng = Math.atan2(target.y - player.y, target.x - player.x);
+  const shots = 1 + Math.min(4, ws.proj);
+  const len = (500 + 45 * player.laser) * Math.min(1.8, player.area * ws.size);
   const crit = Math.random() < player.crit;
-  const dmg = player.damage * (1.6 + 0.55 * player.laser) * (crit ? player.critMult : 1);
-  const width = (11 + 2.2 * player.laser) * player.area;
-  beams.push({ x1: player.x, y1: player.y, x2, y2, life: 0.22, maxLife: 0.22, color: '#e879f9', width });
-  for (const e of enemies) {
-    if (e.dead) continue;
-    const rr = width + e.r;
-    if (segDist2(e.x, e.y, player.x, player.y, x2, y2) < rr * rr) {
-      damageEnemy(e, dmg, e.x - player.x, e.y - player.y, crit);
+  const dmg = player.damage * ws.dmg * (1.6 + 0.55 * player.laser) * (crit ? player.critMult : 1);
+  const width = (11 + 2.2 * player.laser) * player.area * ws.size;
+  for (let s = 0; s < shots; s++) {
+    const ang = baseAng + (s - (shots - 1) / 2) * 0.22;
+    const x2 = player.x + Math.cos(ang) * len;
+    const y2 = player.y + Math.sin(ang) * len;
+    beams.push({ x1: player.x, y1: player.y, x2, y2, life: 0.22, maxLife: 0.22, color: '#e879f9', width });
+    for (const e of enemies) {
+      if (e.dead) continue;
+      const rr = width + e.r;
+      if (segDist2(e.x, e.y, player.x, player.y, x2, y2) < rr * rr) {
+        damageEnemy(e, dmg, e.x - player.x, e.y - player.y, crit);
+      }
     }
   }
 }
@@ -2026,9 +2194,10 @@ function fireLaser() {
 function orbitalStrike() {
   const live = enemies.filter(e => !e.dead && !e.retreat && dist2(e.x, e.y, player.x, player.y) < 740 * 740);
   if (!live.length) return;
-  const radius = (74 + 12 * player.strike) * player.area;
-  const dmg = player.damage * (1.6 + 0.55 * player.strike);
-  const n = 1 + Math.floor(player.strike / 2);
+  const ws = wpnStat('strike');
+  const radius = (74 + 12 * player.strike) * player.area * ws.size;
+  const dmg = player.damage * ws.dmg * (1.6 + 0.55 * player.strike);
+  const n = 1 + Math.floor(player.strike / 2) + ws.proj;
   for (let k = 0; k < n; k++) {
     const target = live[randInt(0, live.length - 1)];
     rings.push({ x: target.x, y: target.y, r: 0, max: radius, life: 0.34, maxLife: 0.34, color: '#e879f9' });
@@ -2084,12 +2253,14 @@ function useEmp() {
 }
 
 function spawnVortex() {
+  const ws = wpnStat('vortex');
   const t = nearestEnemy(720);
   const x = t ? t.x : player.x + Math.cos(player.angle) * 240;
   const y = t ? t.y : player.y + Math.sin(player.angle) * 240;
   vortices.push({
-    x, y, life: 3.0, maxLife: 3.0, r: (135 + 18 * player.vortex) * player.area, tick: 0,
-    dmg: player.damage * (0.55 + 0.28 * player.vortex),
+    x, y, life: 3.0 + ws.proj * 0.4, maxLife: 3.0 + ws.proj * 0.4,
+    r: (135 + 18 * player.vortex) * player.area * ws.size, tick: 0,
+    dmg: player.damage * ws.dmg * (0.55 + 0.28 * player.vortex),
   });
 }
 
@@ -2195,53 +2366,64 @@ function update(dt) {
 
   // --- player weapons
   const haste = effectiveHaste();
-  player.fireTimer -= dt;
+  player.fireTimer -= dt * wpnStat('multi').speed;
   if (player.fireTimer <= 0) {
     fireBullets();
     player.fireTimer = 1 / effectiveFireRate();
   }
 
-  player.missileTimer -= dt * haste;
-  if (player.missiles > 0 && player.missileTimer <= 0) {
-    player.missileTimer = 2.0;
-    const live = enemies.filter(e => !e.dead && !e.retreat && dist2(e.x, e.y, player.x, player.y) < 950 * 950);
-    for (let i = 0; i < player.missiles; i++) {
-      const target = live.length ? live[randInt(0, live.length - 1)] : null;
-      missiles.push({
-        x: player.x, y: player.y, angle: Math.random() * TAU,
-        target, speed: 360 * (player.bulletSpeed / 680), life: 3.2, damage: player.damage * 3.1, r: 88 * player.area, dead: false,
-      });
+  if (player.missiles > 0) {
+    const ws = wpnStat('missile');
+    player.missileTimer -= dt * haste * ws.speed;
+    if (player.missileTimer <= 0) {
+      player.missileTimer = 2.0;
+      const live = enemies.filter(e => !e.dead && !e.retreat && dist2(e.x, e.y, player.x, player.y) < 950 * 950);
+      const count = player.missiles + ws.proj;
+      for (let i = 0; i < count; i++) {
+        const target = live.length ? live[randInt(0, live.length - 1)] : null;
+        missiles.push({
+          x: player.x, y: player.y, angle: Math.random() * TAU,
+          target, speed: 360 * (player.bulletSpeed / 680), life: 3.2,
+          damage: player.damage * ws.dmg * 3.1, r: 88 * player.area * ws.size, dead: false,
+        });
+      }
     }
   }
 
   if (player.nova > 0) {
-    player.novaTimer -= dt * haste;
+    player.novaTimer -= dt * haste * wpnStat('nova').speed;
     if (player.novaTimer <= 0) { player.novaTimer = 3.8; pulseNova(); }
   }
   if (player.chain > 0) {
-    player.chainTimer -= dt * haste;
+    player.chainTimer -= dt * haste * wpnStat('chain').speed;
     if (player.chainTimer <= 0) { player.chainTimer = 2.1; fireChain(); }
   }
   if (player.laser > 0) {
-    player.laserTimer -= dt * haste;
+    player.laserTimer -= dt * haste * wpnStat('laser').speed;
     if (player.laserTimer <= 0) { player.laserTimer = 1.85; fireLaser(); }
   }
   if (player.mine > 0) {
-    player.mineTimer -= dt * haste;
+    const ws = wpnStat('mine');
+    player.mineTimer -= dt * haste * ws.speed;
     if (player.mineTimer <= 0) {
       player.mineTimer = 1.6;
-      if (mines.length >= 40) mines.shift();
-      mines.push({
-        x: player.x, y: player.y, r: 74 * player.area, arm: 0.45, life: 14,
-        damage: player.damage * (2.1 + 0.55 * player.mine),
-      });
+      const drops = 1 + Math.min(3, ws.proj);
+      for (let k = 0; k < drops; k++) {
+        if (mines.length >= 45) mines.shift();
+        mines.push({
+          x: player.x + rand(-18, 18), y: player.y + rand(-18, 18),
+          r: 74 * player.area * ws.size, arm: 0.45, life: 14,
+          damage: player.damage * ws.dmg * (2.1 + 0.55 * player.mine),
+        });
+      }
     }
   }
   if (player.boomerang > 0) {
-    player.boomerangTimer -= dt * haste;
+    const ws = wpnStat('boomerang');
+    player.boomerangTimer -= dt * haste * ws.speed;
     if (player.boomerangTimer <= 0) {
       player.boomerangTimer = 1.75;
-      const count = player.boomerang;
+      const count = player.boomerang + ws.proj;
       const base = player.angle;
       for (let i = 0; i < count; i++) {
         const ang = base + (i - (count - 1) / 2) * 0.45;
@@ -2250,39 +2432,40 @@ function update(dt) {
           x: player.x, y: player.y,
           vx: Math.cos(ang) * bsp, vy: Math.sin(ang) * bsp,
           t: 0, out: 0.7, life: 2.8,
-          damage: player.damage * (1.1 + 0.45 * player.boomerang),
-          r: 14 * Math.min(1.5, player.area), hit: new Set(), hit2: new Set(),
+          damage: player.damage * ws.dmg * (1.1 + 0.45 * player.boomerang),
+          r: 14 * Math.min(2.2, player.area * ws.size), hit: new Set(), hit2: new Set(),
         });
       }
     }
   }
   if (player.strike > 0) {
-    player.strikeTimer -= dt * haste;
+    player.strikeTimer -= dt * haste * wpnStat('strike').speed;
     if (player.strikeTimer <= 0) { player.strikeTimer = 3.0; orbitalStrike(); }
   }
   if (player.vortex > 0) {
-    player.vortexTimer -= dt * haste;
+    player.vortexTimer -= dt * haste * wpnStat('vortex').speed;
     if (player.vortexTimer <= 0) { player.vortexTimer = 7.5; spawnVortex(); }
   }
   if (player.turret > 0) {
-    player.turretTimer -= dt * haste;
+    const ws = wpnStat('turret');
+    player.turretTimer -= dt * haste * ws.speed;
     if (player.turretTimer <= 0) {
       player.turretTimer = Math.max(3.5, 7.5 - player.turret * 0.8);
       const a = player.angle + Math.PI;
       turrets.push({ x: player.x + Math.cos(a) * 40, y: player.y + Math.sin(a) * 40, life: 15, cd: 0, ang: 0 });
-      if (turrets.length > 8) turrets.shift();
+      if (turrets.length > 8 + ws.proj) turrets.shift();
     }
   }
   if (player.rail > 0) {
-    player.railTimer -= dt * haste;
+    player.railTimer -= dt * haste * wpnStat('rail').speed;
     if (player.railTimer <= 0) { player.railTimer = Math.max(0.95, 2.0 - player.rail * 0.14); fireRail(); }
   }
   if (player.flak > 0) {
-    player.flakTimer -= dt * haste;
+    player.flakTimer -= dt * haste * wpnStat('flak').speed;
     if (player.flakTimer <= 0) { player.flakTimer = Math.max(0.55, 1.15 - player.flak * 0.08); fireFlak(); }
   }
   if (player.flamer > 0) {
-    player.flamerTimer -= dt * haste;
+    player.flamerTimer -= dt * haste * wpnStat('flamer').speed;
     if (player.flamerTimer <= 0) { player.flamerTimer = 0.09; pulseFlamer(); }
   }
   if (player.healbots > 0) {
@@ -2379,25 +2562,29 @@ function update(dt) {
     }
 
     if (player.drones > 0 && e.droneCd <= 0) {
-      for (let i = 0; i < player.drones; i++) {
+      const ws = wpnStat('drone');
+      const dCount = player.drones;
+      const dr = 10 * ws.size;
+      for (let i = 0; i < dCount; i++) {
         const dp = dronePos(i);
-        if (dist2(e.x, e.y, dp.x, dp.y) < (e.r + 10) * (e.r + 10)) {
-          e.droneCd = 0.42;
-          damageEnemy(e, player.damage * 1.45, 0, 0);
+        if (dist2(e.x, e.y, dp.x, dp.y) < (e.r + dr) * (e.r + dr)) {
+          e.droneCd = 0.42 / ws.speed;
+          damageEnemy(e, player.damage * ws.dmg * 1.45, 0, 0);
           break;
         }
       }
     }
 
     if (player.saw > 0 && e.sawCd <= 0) {
+      const ws = wpnStat('saw');
       const sawCount = player.saw + 1;
-      const sr = 20 * Math.min(1.5, player.area);
+      const sr = 20 * Math.min(2.2, player.area * ws.size);
       for (let i = 0; i < sawCount; i++) {
         const sp2 = sawPos(i);
         if (dist2(e.x, e.y, sp2.x, sp2.y) < (e.r + sr) * (e.r + sr)) {
-          e.sawCd = 0.24;
+          e.sawCd = 0.24 / ws.speed;
           const crit = Math.random() < player.crit;
-          damageEnemy(e, player.damage * (1.25 + 0.35 * player.saw) * (crit ? player.critMult : 1), e.x - sp2.x, e.y - sp2.y, crit);
+          damageEnemy(e, player.damage * ws.dmg * (1.25 + 0.35 * player.saw) * (crit ? player.critMult : 1), e.x - sp2.x, e.y - sp2.y, crit);
           addParticles(e.x, e.y, '#fb7185', 4, 190, true);
           break;
         }
@@ -2405,18 +2592,19 @@ function update(dt) {
     }
 
     if (player.swarm > 0 && e.swarmCd <= 0) {
+      const ws = wpnStat('swarm');
       for (let i = 0; i < player.swarm; i++) {
         const sp2 = swarmPos(i);
-        const sr = e.r + 14;
+        const sr = e.r + 14 * ws.size;
         if (dist2(e.x, e.y, sp2.x, sp2.y) < sr * sr) {
-          e.swarmCd = 0.35;
-          const blast = 64 * player.area;
+          e.swarmCd = 0.35 / ws.speed;
+          const blast = 64 * player.area * ws.size;
           addParticles(sp2.x, sp2.y, '#ffb347', 12, 240, true);
           rings.push({ x: sp2.x, y: sp2.y, r: 0, max: blast, life: 0.22, maxLife: 0.22, color: '#ffb347' });
           for (const other of enemies) {
             if (other.dead) continue;
             if (dist2(other.x, other.y, sp2.x, sp2.y) < (blast + other.r) * (blast + other.r)) {
-              damageEnemy(other, player.damage * (1.25 + 0.4 * player.swarm), other.x - sp2.x, other.y - sp2.y);
+              damageEnemy(other, player.damage * ws.dmg * (1.25 + 0.4 * player.swarm), other.x - sp2.x, other.y - sp2.y);
             }
           }
           break;
@@ -2584,14 +2772,16 @@ function update(dt) {
         if (d < bd) { bd = d; best = e; }
       }
       if (best) {
-        t.cd = 0.5 / haste;
+        const ws = wpnStat('turret');
+        t.cd = 0.5 / (haste * ws.speed);
         const ang = Math.atan2(best.y - t.y, best.x - t.x);
         t.ang = ang;
         const tsp = 720 * (player.bulletSpeed / 680);
         bullets.push({
           x: t.x + Math.cos(ang) * 14, y: t.y + Math.sin(ang) * 14,
           vx: Math.cos(ang) * tsp, vy: Math.sin(ang) * tsp,
-          r: 4 * Math.min(2.0, 0.5 + 0.5 * player.area), color: '#34d399', damage: player.damage * 0.85, pierce: 0, life: 0.7, hit: [],
+          r: 4 * Math.min(2.2, (0.5 + 0.5 * player.area) * ws.size), color: '#34d399',
+          damage: player.damage * ws.dmg * 0.85, pierce: ws.pierce, life: 0.7, hit: [],
         });
       }
     }
@@ -2723,9 +2913,9 @@ function update(dt) {
 
 function grantLevel() {
   state.level += 1;
-  // Smooth polynomial XP curve so late-game leveling stays lively
+  // Smooth polynomial XP curve tuned for rarity-scaled upgrades
   const L = state.level - 1;
-  state.xpNeed = Math.round(6 + L * 5 + Math.pow(L, 1.48) * 1.6);
+  state.xpNeed = Math.round(7 + L * 6.5 + Math.pow(L, 1.58) * 2.2);
   state.pendingLevels += 1;
 }
 
