@@ -1,8 +1,8 @@
 # Void Survivor
 
-A small browser survivor game. You fly a spaceship, your guns fire on their own, and you try to stay alive in a growing swarm of enemies.
+A neon browser space survivor game. You fly a spaceship, your weapons fire on their own, and you stay alive against a growing swarm of enemies.
 
-It is a plain static site: two files, no build step, no libraries, no backend, no network calls.
+It is a plain static site: two core files (`index.html` and `game.js`), no build step, no external libraries, no backend, and no network calls. All visuals are drawn on a 2D canvas and all music and SFX are synthesized live with the Web Audio API.
 
 ## Run it
 
@@ -16,58 +16,56 @@ Then open `http://localhost:3001/`.
 
 ## Menu flow
 
-1. **Title** — game name, help text, credits, START.
-2. **SHIP / LEVEL** — pick or unlock a ship, buy PERKS and TRINKETS, then LAUNCH.
-3. **Game** — the run. When the ship is lost, the game over screen sends you back to SHIP / LEVEL or TITLE.
+1. **Title** — game name, controls, credits, START (`Space` or `Enter`).
+2. **SHIP / LEVEL** — pick or unlock from 16 ships, buy permanent PERKS and one-run TRINKETS, then LAUNCH (`Space`).
+3. **Game** — the run. When your ship is lost, the game over screen sends you back to SHIP / LEVEL (`Space`, `Enter`, or `R`) or TITLE.
 
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | `W A S D` / arrow keys / touch drag | Move |
-| `Space` | Fire the EMP in a run. Skip a card on level up. Open SHIP / LEVEL from the title. Launch from SHIP / LEVEL. |
+| `Space` | Open SHIP / LEVEL from title or game over. Launch from SHIP / LEVEL. Fire EMP in a run. Skip a level-up card. |
 | `P` or `Esc` | Pause. `Esc` also goes back from SHIP / LEVEL to the title. |
+| `M` | Toggle music and SFX on or off |
 | `1` `2` `3` | Pick a level-up card |
-| `R` | Reroll level-up cards. From the game over screen, open SHIP / LEVEL. |
+| `R` | Reroll level-up cards. From game over, open SHIP / LEVEL. |
 | `Tab` | Show or hide the ship stats list in a run |
-| `Enter` | Enter the menu from the title or the game over screen |
+| `Enter` | Enter SHIP / LEVEL from the title or game over screen |
 
 ## What is in the game
 
-- **Weapons and modules.** Up to 5 of each per run. Each level adds more power. Two linked items at Lv 5 fuse into one stronger item and free a slot.
-- **Synergies.** Some weapons and modules give a bonus when you own both.
-- **Level up.** Pick one of 3 cards. You get rerolls over time, from bosses, and from the SPARE ROLL trinket. You can skip a card.
-- **Endless waves.** A DREADNOUGHT boss arrives at 15:00, then every 15 minutes after that. The run does not end when you win; the waves come back stronger.
-- **Map.** A round arena with a purple edge ring. Items lie around the map: credit caches, repair pods, and data stashes. You must move around to find them.
-- **Trackers.** 6 per run. Stand in the teal ring around a tracker for 4.5 seconds to charge it. Leaving the ring drains the charge. A full charge gives a free upgrade pick. This works like a Charge Shrine in Megabonk.
-- **Minimap.** Bottom left. Shows the map circle, your ship, trackers, and items.
-- **Ship stats.** Press `Tab` in a run for a list of attack, fire rate, projectiles, armor, and other stats.
-- **Luck.** Raises the chance of a free-level can, better drops, and the golden credit runner.
-- **EMP.** Fire with `Space`. It damages, stuns, and pushes nearby enemies and clears their shots. Upgrade it with the EMP GENERATOR perk.
-- **Ships.** Six ships with different starting abilities. SCOUT, GUNNER, and WARDEN are open from the start. LANCER, HIVE, and PHOENIX unlock with credits.
-- **Credits.** Earned at the end of a run, from credit caches, and from the golden runner.
-- **PERKS.** Bought in SHIP / LEVEL with credits. They last forever, across runs.
-- **TRINKETS.** Bought in SHIP / LEVEL with credits. They work for the next run only and are used up when you press LAUNCH.
+- **16 weapons and 16 matching ships.** Every base weapon has its own ship with a distinct hull shape, color scheme, passive bonus, and starting weapon at Lv 2. Four ships (**GUNNER**, **HIVE**, **LANCER**, **WARDEN**) are unlocked from the start; 12 more unlock with credits (**VALKYRIE**, **VOLT**, **SAPPER**, **HORNET**, **RAZOR**, **APEX**, **SINGULAR**, **ENGINEER**, **SNIPER**, **BREAKER**, **REAPER**, **PHOENIX**).
+- **Weapons, modules, fusions, and synergies.** Hold up to 5 weapons and 5 modules per run across 16 base weapons and 23 base modules. Two linked items at Lv 5 fuse into one stronger item (18 fusions) and free a slot. 21 synergies grant extra bonuses when you own both items of a pair.
+- **Level up.** Pick one of 3 cards. You earn rerolls over time, from bosses, from the `TACTICAL DECK` perk, and from the `SPARE ROLL` trinket. You can skip any card for free.
+- **Endless waves and bosses.** A DREADNOUGHT boss arrives at 15:00 and every 15 minutes after that, scaling with each kill. The run does not end on a boss kill; waves return stronger.
+- **Round arena and map pickups.** Explore the round arena (bounded by a glowing purple ring) for **credit caches**, **repair pods**, **data stashes**, **magnet beacons** (pulls all XP on the map), **overdrive cells** (12s frenzy), and **nuke cores** (screen-wide blast).
+- **Trackers.** 6 per run. Stand inside the teal ring around a tracker for 4.5 seconds to charge it for a free upgrade pick. Leaving drains the charge.
+- **Minimap and stats.** See-through minimap at bottom left shows the arena, player, trackers, and pickups. Press `Tab` for the live 20-row ship stats panel.
+- **EMP.** Press `Space` in a run to damage, stun, and push nearby enemies while clearing their shots. Upgrade it with the `EMP GENERATOR` perk and `EMP CAPACITOR` trinket.
+- **PERKS and TRINKETS.** 14 permanent **PERKS** last across runs. 12 **TRINKETS** stack up to 3x for the next run only and are consumed at launch. Shop prices scale up progressively with each level/stack (`×1.65` per tier).
+- **Neon visuals.** Parallax nebulae, 4-layer twinkling starfield, world grid, additive neon glow passes, jagged arc lightning, hit flashes, floating damage/crit numbers, screen shake, thruster trails, and hexagonal energy shields.
+- **Trance / Drum & Bass soundtrack.** Built-in 172 BPM Web Audio synth with 2-step DnB drums, rolling Reese/sub-bass, dotted-8th trance arpeggios, supersaw pads, dynamic menu/wave/boss intensity, and combat SFX. Toggle anytime with `M` or the HUD button.
 
 ## Save data
 
 The game saves to `localStorage` under the key `voidSurvivorSave_v1`.
 
-It stores: credits, perks, unlocked ships, the selected ship, and trinkets waiting for the next run. The save is read back with checks, so a broken or hand-edited save does not break the game.
+It stores credits, perk levels, unlocked ships, the selected ship, and pending trinkets. On load, every key is whitelisted against known IDs and every value is clamped to safe bounds so broken or hand-edited saves cannot corrupt the game.
 
-To start over, clear the site data for this page in the browser. Clearing it deletes credits, perks, and unlocked ships.
+To start over, clear site data for this page in your browser.
 
 ## Files
 
 | File | What it holds |
 | --- | --- |
 | `index.html` | Page structure, styles, and the small load-check script |
-| `game.js` | The whole game: rules, drawing, input, menu, and shop |
+| `game.js` | The whole game: rules, 2D canvas renderer, Web Audio synth, input, menu, and shop |
 | `README.md` | This file |
+| `test-findings-50-rounds.txt` | 50-round simulation report, code audit, and security verification notes |
 
 ## Notes
 
-- The build number is shown on the title page under CREDITS (for example `BUILD 2026-12-28.15`). If the page shows a note about an old copy, reload the page.
-- The game has no sound and no online features.
-- There is no third-party code. All art is drawn on a canvas with code.
-- `window.__voidSurvivor` is a small read-only debug hook for the browser console. It exposes the run state, the player, and the save object.
+- The build number is shown on the title page under CREDITS (currently `BUILD 2026-12-28.17`). If the page shows a note about an old copy, reload the page.
+- There is no third-party code or network traffic. All graphics and audio are generated in code.
+- `window.__voidSurvivor` is a debug hook for the browser console and automated testing.
