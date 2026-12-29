@@ -36,7 +36,7 @@ Then open `http://localhost:3001/`.
 ## What is in the game
 
 - **16 weapons and 16 matching ships.** Every base weapon has its own ship with a distinct hull shape, color scheme, passive bonus, and starting weapon at Lv 2. Four ships (**GUNNER**, **HIVE**, **LANCER**, **WARDEN**) are unlocked from the start; 12 more unlock with credits (**VALKYRIE**, **VOLT**, **SAPPER**, **HORNET**, **RAZOR**, **APEX**, **SINGULAR**, **ENGINEER**, **SNIPER**, **BREAKER**, **REAPER**, **PHOENIX**).
-- **Weapons, modules, fusions, and synergies.** Hold up to 5 weapons and 5 modules per run across 16 base weapons and 23 base modules. Two linked items at Lv 5 fuse into one stronger item (18 fusions) and free a slot. 21 synergies grant extra bonuses when you own both items of a pair.
+- **Weapons, modules, fusions, and synergies.** Hold up to 5 weapons and 5 modules per run across 16 base weapons and 26 base modules (including attack speed, weapon/shot size, bullet speed, damage up, piercing, thorns, crit chance, crit damage, orbiting healing bots, and vampirism). Two linked items at Lv 5 fuse into one stronger item (20 fusions) and free a slot. 24 synergies grant extra bonuses when you own both items of a pair.
 - **Level up.** Pick one of 3 cards. You earn rerolls over time, from bosses, from the `TACTICAL DECK` perk, and from the `SPARE ROLL` trinket. You can skip any card for free.
 - **Endless waves and bosses.** A DREADNOUGHT boss arrives at 15:00 and every 15 minutes after that, scaling with each kill. The run does not end on a boss kill; waves return stronger.
 - **Round arena and map pickups.** Explore the round arena (bounded by a glowing purple ring) for **credit caches**, **repair pods**, **data stashes**, **magnet beacons** (pulls all XP on the map), **overdrive cells** (12s frenzy), and **nuke cores** (screen-wide blast).
@@ -66,6 +66,6 @@ To start over, clear site data for this page in your browser.
 
 ## Notes
 
-- The build number is shown on the title page under CREDITS (currently `BUILD 2026-12-28.17`). If the page shows a note about an old copy, reload the page.
+- The build number is shown on the title page under CREDITS (currently `BUILD 2026-12-29.1`). If the page shows a note about an old copy, reload the page.
 - There is no third-party code or network traffic. All graphics and audio are generated in code.
 - `window.__voidSurvivor` is a debug hook for the browser console and automated testing.

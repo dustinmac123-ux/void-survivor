@@ -790,8 +790,9 @@ const STAT_DEFS = [
   ['ship',     'SHIP',        () => (SHIP_BY_ID[state.ship] || SHIPS[0]).name],
   ['damage',   'ATTACK',      () => r1(player.damage)],
   ['fireRate', 'FIRE RATE',   () => r1(effectiveFireRate()) + ' /s'],
+  ['bspeed',   'SHOT SPEED',  () => Math.round(player.bulletSpeed)],
   ['haste',    'COOLDOWN',    () => Math.round(effectiveHaste() * 100) + '%'],
-  ['area',     'BLAST AREA',  () => Math.round(player.area * 100) + '%'],
+  ['area',     'SIZE / AREA', () => Math.round(player.area * 100) + '%'],
   ['shots',    'PROJECTILES', () => player.shots],
   ['pierce',   'PIERCE',      () => player.pierce],
   ['range',    'RANGE',       () => Math.round(player.range)],
@@ -899,6 +900,7 @@ const MAX_ENEMIES = 260;
 const MAX_SLOTS = 5;
 const FUSE_LVL = 5;
 const DRONE_R = 78;
+const HEALBOT_R = 52;
 const SAW_R = 116;
 const MAP_R = 3000;
 const TRACKER_N = 6;
@@ -951,27 +953,30 @@ const BASE_UPGRADES = [
   { id: 'flak',      slot: 'weapon', name: 'SHRAPNEL FLAK',   icon: '🧨', desc: 'Cone blast of molten shrapnel shards',  apply: st => { st.flak += 1; } },
   { id: 'saw',       slot: 'weapon', name: 'PLASMA SAWS',     icon: '⚙️', desc: '+1 giant spinning plasma sawblade',     apply: st => { st.saw += 1; } },
   { id: 'flamer',    slot: 'weapon', name: 'PLASMA TORCH',    icon: '🔥', desc: 'Searing cone of continuous plasma fire', apply: st => { st.flamer += 1; } },
-  // --- 23 modules
-  { id: 'dmg',       slot: 'module', name: 'PLASMA COILS',       icon: '🔥', desc: '+25% damage',                        apply: st => { st.damage *= 1.25; } },
-  { id: 'rate',      slot: 'module', name: 'COOLING VENTS',      icon: '⚡', desc: '+18% fire rate',                     apply: st => { st.fireRate *= 1.18; } },
+  // --- 26 modules
+  { id: 'dmg',       slot: 'module', name: 'DAMAGE UP',          icon: '🔥', desc: '+25% weapon damage',                 apply: st => { st.damage *= 1.25; } },
+  { id: 'rate',      slot: 'module', name: 'ATTACK SPEED',       icon: '⚡', desc: '+18% attack speed (fire rate)',      apply: st => { st.fireRate *= 1.18; } },
+  { id: 'bspeed',    slot: 'module', name: 'BULLET SPEED',       icon: '💨', desc: '+22% bullet and projectile speed',   apply: st => { st.bulletSpeed *= 1.22; } },
   { id: 'pierce',    slot: 'module', name: 'PIERCING ROUNDS',    icon: '➤',  desc: 'Shots pierce +1 enemy',              apply: st => { st.pierce += 1; } },
   { id: 'speed',     slot: 'module', name: 'THRUSTERS',          icon: '🛸', desc: '+10% ship speed',                    apply: st => { st.speed *= 1.10; } },
   { id: 'hull',      slot: 'module', name: 'HULL PLATING',       icon: '🛡️', desc: '+25 max hull, repair 25',            apply: st => { st.maxHp += 25; } },
   { id: 'magnet',    slot: 'module', name: 'TRACTOR BEAM',       icon: '🧲', desc: '+40% pickup range',                  apply: st => { st.pickup *= 1.4; } },
   { id: 'xp',        slot: 'module', name: 'DATA UPLINK',        icon: '💠', desc: '+20% XP gain',                       apply: st => { st.xpMult += 0.2; } },
-  { id: 'crit',      slot: 'module', name: 'TARGETING AI',       icon: '🎯', desc: '+8% critical hit chance',            apply: st => { st.crit += 0.08; } },
-  { id: 'focus',     slot: 'module', name: 'FOCUS LENS',         icon: '🔍', desc: '+0.25 critical hit damage',          apply: st => { st.critMult += 0.25; } },
+  { id: 'crit',      slot: 'module', name: 'CRIT CHANCE',        icon: '🎯', desc: '+8% critical hit chance',            apply: st => { st.crit += 0.08; } },
+  { id: 'focus',     slot: 'module', name: 'CRIT DAMAGE',        icon: '🔍', desc: '+0.25x critical hit damage',         apply: st => { st.critMult += 0.25; } },
   { id: 'armor',     slot: 'module', name: 'ABLATIVE ARMOR',     icon: '🧱', desc: 'Take 8% less damage',                apply: st => { st.armor += 1; } },
   { id: 'regen',     slot: 'module', name: 'NANO REPAIR',        icon: '💚', desc: 'Repair 0.6 hull per second',         apply: st => { st.regen += 0.6; } },
+  { id: 'healbot',   slot: 'module', name: 'HEALING BOTS',       icon: '🩺', desc: '+1 orbiting bot that repairs hull',  apply: st => { st.healbots += 1; } },
+  { id: 'vamp',      slot: 'module', name: 'VAMPIRISM',          icon: '🧛', desc: 'Steal hull HP on every hit & kill',  apply: st => { st.vamp += 1; } },
   { id: 'cryo',      slot: 'module', name: 'CRYO FIELD',         icon: '❄️', desc: 'Enemies near you move slower',       apply: st => { st.cryo += 1; } },
   { id: 'range',     slot: 'module', name: 'LONG-RANGE SENSORS', icon: '📡', desc: '+12% attack range',                  apply: st => { st.range *= 1.12; } },
   { id: 'repair',    slot: 'module', name: 'FIELD REPAIR',       icon: '🔧', desc: 'Restore 45 hull right now',          apply: () => {} },
-  { id: 'thorns',    slot: 'module', name: 'REACTIVE PLATING',   icon: '🦔', desc: 'Burst damage when you are hit',      apply: st => { st.thorns += 1; } },
+  { id: 'thorns',    slot: 'module', name: 'THORNS PLATING',     icon: '🦔', desc: 'Burst damage when you are hit',      apply: st => { st.thorns += 1; } },
   { id: 'leech',     slot: 'module', name: 'LEECH CORE',         icon: '🩸', desc: 'Repair hull for each kill',          apply: st => { st.leech += 1; } },
   { id: 'shield',    slot: 'module', name: 'ENERGY SHIELD',      icon: '🔵', desc: 'Blocks one hit, then recharges',     apply: st => { st.shield += 1; } },
   { id: 'credits',   slot: 'module', name: 'SCRAP HARVESTER',    icon: '🪙', desc: '+10% credits from the run',          apply: st => { st.creditMult += 0.10; } },
   { id: 'luck',      slot: 'module', name: 'LUCKY DICE',         icon: '🎲', desc: '+1 luck: better drops & rare foes',  apply: st => { st.luck += 1; } },
-  { id: 'area',      slot: 'module', name: 'BLAST EXPANDER',     icon: '✴️', desc: '+14% weapon blast and area',         apply: st => { st.area *= 1.14; } },
+  { id: 'area',      slot: 'module', name: 'WEAPON SIZE',        icon: '✴️', desc: '+15% weapon, shot, and blast size',  apply: st => { st.area *= 1.15; } },
   { id: 'haste',     slot: 'module', name: 'OVERCLOCK BUS',      icon: '⏱️', desc: '+12% weapon cooldown speed',         apply: st => { st.haste *= 1.12; } },
   { id: 'bounty',    slot: 'module', name: 'TREASURE RADAR',     icon: '🧭', desc: '+1 luck and +15% credits',           apply: st => { st.luck += 1; st.creditMult += 0.15; } },
   { id: 'overdrive', slot: 'module', name: 'FRENZY CORE',        icon: '⚡', desc: 'Kills stack up to +25% fire rate',   apply: st => { st.overdrive += 1; } },
@@ -997,8 +1002,10 @@ const FUSED_UPGRADES = [
   { id: 'vector',    slot: 'module', fuse: ['speed', 'range'],      name: 'VECTOR ENGINE',     icon: '🧭', desc: 'Fused: Thrusters + Long-Range Sensors' },
   { id: 'frostbite', slot: 'module', fuse: ['cryo', 'thorns'],      name: 'FROSTBITE FIELD',   icon: '🧊', desc: 'Fused: Cryo Field + Reactive Plating' },
   { id: 'aegis',     slot: 'module', fuse: ['leech', 'shield'],     name: 'AEGIS CORE',        icon: '💠', desc: 'Fused: Leech Core + Energy Shield' },
-  { id: 'titan',     slot: 'module', fuse: ['area', 'haste'],       name: 'TITAN REACTOR',     icon: '✴️', desc: 'Fused: Blast Expander + Overclock Bus' },
+  { id: 'titan',     slot: 'module', fuse: ['area', 'haste'],       name: 'TITAN REACTOR',     icon: '✴️', desc: 'Fused: Weapon Size + Overclock Bus' },
   { id: 'jackpot',   slot: 'module', fuse: ['bounty', 'overdrive'], name: 'GOLD RUSH CORE',    icon: '👑', desc: 'Fused: Treasure Radar + Frenzy Core' },
+  { id: 'hyperpen',  slot: 'module', fuse: ['bspeed', 'pierce'],    name: 'HYPER PENETRATOR',  icon: '💨', desc: 'Fused: Bullet Speed + Piercing Rounds' },
+  { id: 'bloodmed',  slot: 'module', fuse: ['healbot', 'vamp'],     name: 'BLOOD MEDIC ARRAY', icon: '🩺', desc: 'Fused: Healing Bots + Vampirism' },
 ].map(f => ({
   ...f,
   apply: st => {
@@ -1033,6 +1040,9 @@ const SYNERGIES = [
   { id: 'thermal',   a: 'flamer',    b: 'cryo',     name: 'THERMAL SHOCK',     apply: st => { st.damage *= 1.3; } },
   { id: 'shocktitan', a: 'area',     b: 'nova',     name: 'SHOCKWAVE TITAN',   apply: st => { st.area *= 1.25; } },
   { id: 'hyperclk',  a: 'haste',     b: 'rate',     name: 'HYPERCLOCK',        apply: st => { st.haste *= 1.18; } },
+  { id: 'hypersonic', a: 'bspeed',   b: 'multi',    name: 'HYPERSONIC BARRAGE', apply: st => { st.fireRate *= 1.15; st.bulletSpeed *= 1.2; } },
+  { id: 'medaegis',  a: 'healbot',   b: 'shield',   name: 'MEDIC AEGIS',       apply: st => { st.maxHp += 35; st.regen += 0.8; } },
+  { id: 'crimfang',  a: 'vamp',      b: 'crit',     name: 'CRIMSON FANG',      apply: st => { st.crit += 0.08; st.vamp += 1; } },
 ];
 
 function synergyHints(u) {
@@ -1116,7 +1126,7 @@ function baseStats() {
     drones: 0, missiles: 0, nova: 0, chain: 0, laser: 0, mine: 0, swarm: 0, cryo: 0,
     boomerang: 0, strike: 0, vortex: 0, turret: 0,
     rail: 0, flak: 0, saw: 0, flamer: 0,
-    thorns: 0, leech: 0, shield: 0, overdrive: 0, creditMult: 1, luck: 0,
+    thorns: 0, leech: 0, shield: 0, overdrive: 0, healbots: 0, vamp: 0, creditMult: 1, luck: 0,
   };
   const ship = SHIP_BY_ID[state.ship] || SHIPS[0];
   ship.apply(st);
@@ -1142,6 +1152,7 @@ function recompute() {
   }
   st.damage = Math.min(8000, st.damage);
   st.fireRate = Math.min(16, st.fireRate);
+  st.bulletSpeed = Math.min(1500, st.bulletSpeed);
   st.speed = Math.min(620, st.speed);
   st.pickup = Math.min(850, st.pickup);
   st.range = Math.min(1050, st.range);
@@ -1276,7 +1287,7 @@ function resetRun(trinkets) {
     fireTimer: 0.25, missileTimer: 1.1, novaTimer: 1.8, chainTimer: 0.7,
     laserTimer: 0.9, mineTimer: 1.3, boomerangTimer: 0.9, strikeTimer: 1.3,
     vortexTimer: 3.2, turretTimer: 2.2,
-    railTimer: 1.2, flakTimer: 0.8, flamerTimer: 0.08,
+    railTimer: 1.2, flakTimer: 0.8, flamerTimer: 0.08, healBotTimer: 1.5,
     shieldCd: 0, empCd: 0, invuln: 0,
   };
   player.taken = Object.assign({}, ship.items);
@@ -1483,6 +1494,11 @@ function dronePos(k) {
   return { x: player.x + Math.cos(a) * DRONE_R, y: player.y + Math.sin(a) * DRONE_R };
 }
 
+function healBotPos(k) {
+  const a = -state.time * 2.1 + k * TAU / player.healbots;
+  return { x: player.x + Math.cos(a) * HEALBOT_R, y: player.y + Math.sin(a) * HEALBOT_R };
+}
+
 function swarmPos(k) {
   const a = -state.time * 3.4 + k * TAU / player.swarm;
   return { x: player.x + Math.cos(a) * (DRONE_R + 34), y: player.y + Math.sin(a) * (DRONE_R + 34) };
@@ -1659,6 +1675,10 @@ function damageEnemy(e, dmg, kx, ky, isCrit = false) {
   if (e.dead) return;
   e.hp -= dmg;
   e.hitFlash = 0.08;
+  if (player.vamp > 0 && dmg > 0 && player.hp < player.maxHp) {
+    const steal = Math.min(2.5, dmg * 0.006 * player.vamp);
+    player.hp = Math.min(player.maxHp, player.hp + steal);
+  }
   addParticles(e.x, e.y, isCrit ? '#fde047' : e.color, isCrit ? 4 : 2, isCrit ? 170 : 120, isCrit);
   if (isCrit || dmg >= player.damage * 1.4 || e.type === 'boss' || e.elite || Math.random() < 0.38) {
     addFloatText(e.x, e.y - e.r * 0.6, Math.round(dmg) + (isCrit ? '!' : ''), isCrit ? '#fde047' : '#e2e8f0', isCrit);
@@ -1673,6 +1693,10 @@ function damageEnemy(e, dmg, kx, ky, isCrit = false) {
     state.kills += 1;
     state.killFrenzy = Math.min(10, state.killFrenzy + 1);
     if (player.leech > 0) player.hp = Math.min(player.maxHp, player.hp + 0.25 * player.leech);
+    if (player.vamp > 0) {
+      player.hp = Math.min(player.maxHp, player.hp + 0.55 * player.vamp);
+      if (Math.random() < 0.35) addParticles(e.x, e.y, '#fb7185', 4, 150, true);
+    }
     const big = e.type === 'brute' || e.type === 'boss' || e.elite;
     addParticles(e.x, e.y, e.color, big ? 18 : 8, big ? 290 : 210, true);
     if (big) {
@@ -1802,12 +1826,13 @@ function fireBullets() {
       ang = base + (i - (n - 1) / 2) * 0.14;
     }
     const crit = Math.random() < player.crit;
+    const sizeScale = Math.min(2.2, 0.5 + 0.5 * player.area);
     bullets.push({
       x: player.x + Math.cos(ang) * 18,
       y: player.y + Math.sin(ang) * 18,
       vx: Math.cos(ang) * player.bulletSpeed,
       vy: Math.sin(ang) * player.bulletSpeed,
-      r: crit ? 7 : 5,
+      r: (crit ? 7 : 5) * sizeScale,
       crit,
       color: crit ? '#fde047' : ship.stroke,
       damage: player.damage * (crit ? player.critMult : 1),
@@ -1825,21 +1850,23 @@ function fireFlak() {
   const base = Math.atan2(target.y - player.y, target.x - player.x);
   const pellets = 5 + player.flak * 2;
   const spread = 0.58 * Math.min(1.4, player.area);
+  const spMult = player.bulletSpeed / 680;
+  const sizeScale = Math.min(2.0, 0.5 + 0.5 * player.area);
   for (let i = 0; i < pellets; i++) {
     const ang = base + rand(-spread / 2, spread / 2);
-    const sp = rand(460, 620);
+    const sp = rand(460, 620) * spMult;
     const crit = Math.random() < player.crit;
     bullets.push({
       x: player.x + Math.cos(ang) * 16,
       y: player.y + Math.sin(ang) * 16,
       vx: Math.cos(ang) * sp,
       vy: Math.sin(ang) * sp,
-      r: crit ? 5.5 : 4,
+      r: (crit ? 5.5 : 4) * sizeScale,
       crit, flak: true,
       color: crit ? '#fde047' : '#fb7185',
       damage: player.damage * (0.55 + 0.18 * player.flak) * (crit ? player.critMult : 1),
       pierce: Math.max(0, player.pierce),
-      life: 0.42 * player.area, hit: [],
+      life: (0.42 * player.area) / Math.max(1, spMult * 0.75), hit: [],
     });
   }
   cam.shake = Math.max(cam.shake, 3);
@@ -2178,7 +2205,7 @@ function update(dt) {
       const target = live.length ? live[randInt(0, live.length - 1)] : null;
       missiles.push({
         x: player.x, y: player.y, angle: Math.random() * TAU,
-        target, speed: 360, life: 3.2, damage: player.damage * 3.1, r: 88 * player.area, dead: false,
+        target, speed: 360 * (player.bulletSpeed / 680), life: 3.2, damage: player.damage * 3.1, r: 88 * player.area, dead: false,
       });
     }
   }
@@ -2214,9 +2241,10 @@ function update(dt) {
       const base = player.angle;
       for (let i = 0; i < count; i++) {
         const ang = base + (i - (count - 1) / 2) * 0.45;
+        const bsp = 440 * (player.bulletSpeed / 680);
         boomerangs.push({
           x: player.x, y: player.y,
-          vx: Math.cos(ang) * 440, vy: Math.sin(ang) * 440,
+          vx: Math.cos(ang) * bsp, vy: Math.sin(ang) * bsp,
           t: 0, out: 0.7, life: 2.8,
           damage: player.damage * (1.1 + 0.45 * player.boomerang),
           r: 14 * Math.min(1.5, player.area), hit: new Set(), hit2: new Set(),
@@ -2252,6 +2280,23 @@ function update(dt) {
   if (player.flamer > 0) {
     player.flamerTimer -= dt * haste;
     if (player.flamerTimer <= 0) { player.flamerTimer = 0.09; pulseFlamer(); }
+  }
+  if (player.healbots > 0) {
+    player.healBotTimer -= dt * haste;
+    if (player.healBotTimer <= 0) {
+      player.healBotTimer = 2.2;
+      const heal = Math.round((2.5 + 1.5 * player.healbots) * 10) / 10;
+      const before = player.hp;
+      player.hp = Math.min(player.maxHp, player.hp + heal);
+      if (player.hp > before + 0.1) {
+        addFloatText(player.x, player.y - 18, '+' + Math.round(player.hp - before), '#4ade80', false);
+      }
+      for (let i = 0; i < player.healbots; i++) {
+        const bp = healBotPos(i);
+        beams.push({ x1: bp.x, y1: bp.y, x2: player.x, y2: player.y, life: 0.24, maxLife: 0.24, color: '#4ade80', width: 5 });
+        addParticles(bp.x, bp.y, '#4ade80', 4, 110, true);
+      }
+    }
   }
 
   // --- enemies
@@ -2529,10 +2574,11 @@ function update(dt) {
         t.cd = 0.5 / haste;
         const ang = Math.atan2(best.y - t.y, best.x - t.x);
         t.ang = ang;
+        const tsp = 720 * (player.bulletSpeed / 680);
         bullets.push({
           x: t.x + Math.cos(ang) * 14, y: t.y + Math.sin(ang) * 14,
-          vx: Math.cos(ang) * 720, vy: Math.sin(ang) * 720,
-          r: 4, color: '#34d399', damage: player.damage * 0.85, pierce: 0, life: 0.7, hit: [],
+          vx: Math.cos(ang) * tsp, vy: Math.sin(ang) * tsp,
+          r: 4 * Math.min(2.0, 0.5 + 0.5 * player.area), color: '#34d399', damage: player.damage * 0.85, pierce: 0, life: 0.7, hit: [],
         });
       }
     }
@@ -3295,6 +3341,20 @@ function render() {
       }
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.restore();
+    }
+
+    // Healing bots
+    for (let i = 0; i < player.healbots; i++) {
+      const bp = healBotPos(i);
+      const bx = bp.x - cx, by = bp.y - cy;
+      ctx.fillStyle = 'rgba(74, 222, 128, 0.32)';
+      ctx.beginPath(); ctx.arc(bx, by, 12, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#062e1c';
+      ctx.strokeStyle = '#4ade80'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(bx, by, 8, 0, TAU); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#bbf7d0';
+      ctx.fillRect(bx - 1.5, by - 4.5, 3, 9);
+      ctx.fillRect(bx - 4.5, by - 1.5, 9, 3);
     }
 
     // Drones
