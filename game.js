@@ -135,34 +135,58 @@ const audio = (() => {
   ];
 
   function updateBtn() {
-    audioBtn.textContent = muted ? 'MUSIC: OFF [M]' : 'MUSIC: ON [M]';
-    audioBtn.classList.toggle('muted', muted);
+    const running = !!(ac && ac.state === 'running');
+    if (muted) {
+      audioBtn.textContent = 'MUSIC: OFF [M]';
+      audioBtn.classList.add('muted');
+    } else if (!running) {
+      audioBtn.textContent = 'MUSIC: TAP [M]';
+      audioBtn.classList.remove('muted');
+    } else {
+      audioBtn.textContent = 'MUSIC: ON [M]';
+      audioBtn.classList.remove('muted');
+    }
+  }
+
+  function resumeCtx() {
+    if (!ac) return;
+    if (ac.state !== 'running') {
+      ac.resume().then(() => {
+        nextStepTime = Math.max(nextStepTime, ac.currentTime + 0.02);
+        scheduler();
+        updateBtn();
+      }).catch(() => {});
+    } else {
+      scheduler();
+      updateBtn();
+    }
   }
 
   function init() {
     if (ac) {
-      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      resumeCtx();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try {
       ac = new AC();
+      ac.onstatechange = updateBtn;
       const comp = ac.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 18;
-      comp.ratio.value = 6;
+      comp.threshold.value = -12;
+      comp.knee.value = 16;
+      comp.ratio.value = 5;
       comp.attack.value = 0.005;
       comp.release.value = 0.16;
 
       master = ac.createGain();
-      master.gain.value = muted ? 0 : 0.48;
+      master.gain.value = muted ? 0 : 0.78;
 
       musicGain = ac.createGain();
-      musicGain.gain.value = 0.72;
+      musicGain.gain.value = 0.85;
 
       sfxGain = ac.createGain();
-      sfxGain.gain.value = 0.45;
+      sfxGain.gain.value = 0.62;
 
       // Trance dotted-8th echo bus for arpeggios
       arpDelay = ac.createDelay(1.0);
@@ -188,9 +212,10 @@ const audio = (() => {
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 
-      nextStepTime = ac.currentTime + 0.06;
+      nextStepTime = ac.currentTime + 0.03;
       started = true;
-      timerId = setInterval(scheduler, 35);
+      timerId = setInterval(scheduler, 30);
+      resumeCtx();
       updateBtn();
     } catch (_) {}
   }
@@ -300,7 +325,7 @@ const audio = (() => {
     lp.frequency.exponentialRampToValueAtTime(520, t + STEP_SEC * 1.3);
     const g = ac.createGain();
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(bright ? 0.10 : 0.065, t + 0.005);
+    g.gain.linearRampToValueAtTime(bright ? 0.16 : 0.11, t + 0.005);
     g.gain.exponentialRampToValueAtTime(0.001, t + STEP_SEC * 1.5);
     osc.connect(lp); lp.connect(g);
     g.connect(musicGain);
@@ -317,7 +342,7 @@ const audio = (() => {
     lp.frequency.exponentialRampToValueAtTime(420, t + dur);
     const g = ac.createGain();
     g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(intense ? 0.055 : 0.042, t + dur * 0.25);
+    g.gain.linearRampToValueAtTime(intense ? 0.095 : 0.072, t + dur * 0.25);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     lp.connect(g); g.connect(musicGain);
     for (const m of notes) {
@@ -375,7 +400,7 @@ const audio = (() => {
 
   function scheduler() {
     if (!ac || muted || ac.state !== 'running') return;
-    if (ac.currentTime - nextStepTime > 0.5) nextStepTime = ac.currentTime + 0.05;
+    if (nextStepTime < ac.currentTime) nextStepTime = ac.currentTime + 0.02;
     while (nextStepTime < ac.currentTime + 0.14) {
       scheduleStep(step++, nextStepTime);
       nextStepTime += STEP_SEC;
@@ -409,11 +434,15 @@ const audio = (() => {
     toggle() {
       init();
       muted = !muted;
-      if (master && ac) master.gain.setTargetAtTime(muted ? 0 : 0.48, ac.currentTime, 0.03);
-      if (!muted && ac) nextStepTime = Math.max(nextStepTime, ac.currentTime + 0.05);
+      if (master && ac) master.gain.setTargetAtTime(muted ? 0 : 0.78, ac.currentTime, 0.03);
+      if (!muted && ac) {
+        resumeCtx();
+        nextStepTime = Math.max(nextStepTime, ac.currentTime + 0.02);
+      }
       updateBtn();
     },
     isMuted: () => muted,
+    getState: () => ({ ctxState: ac ? ac.state : 'uninitialized', muted, step }),
     shoot() { if (canSfx('sh', 0.065)) tone(rand(620, 760), 210, 0.055, 'triangle', 0.16); },
     crit() { if (canSfx('cr', 0.08)) tone(1180, 1760, 0.09, 'sine', 0.22); },
     explode() { if (canSfx('ex', 0.09)) tone(140, 38, 0.2, 'sawtooth', 0.26); },
@@ -967,6 +996,8 @@ window.addEventListener('keyup', e => keys.delete((e.key || '').toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
 window.addEventListener('pointerdown', () => audio.unlock(), { passive: true });
+window.addEventListener('click', () => audio.unlock(), { passive: true });
+window.addEventListener('touchend', () => audio.unlock(), { passive: true });
 canvas.addEventListener('pointerdown', e => {
   pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
