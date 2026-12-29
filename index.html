@@ -127,36 +127,53 @@
   .reward b { color: #fff0b8; }
 
   /* Level up cards */
-  #cards { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 16px; }
+  #levelup .panel {
+    max-width: min(1160px, 96vw); width: 100%;
+    padding: clamp(14px, 2.5vh, 28px) clamp(14px, 2.5vw, 32px);
+  }
+  #cards {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(12px, 2.2vw, 26px); margin-top: clamp(14px, 2.5vh, 26px);
+    align-items: stretch;
+  }
   .card {
     pointer-events: auto; cursor: pointer; font-family: inherit; color: inherit;
-    position: relative; width: 204px; padding: 18px 14px 14px;
-    background: linear-gradient(180deg, rgba(16, 30, 56, .95), rgba(8, 15, 30, .96));
-    border: 1px solid #2e4b73; border-radius: 14px;
-    display: flex; flex-direction: column; align-items: center; gap: 6px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    position: relative; width: 100%; min-height: clamp(230px, 40vh, 360px);
+    padding: clamp(20px, 3.2vh, 34px) clamp(14px, 2vw, 24px);
+    background: linear-gradient(180deg, rgba(18, 34, 64, .96), rgba(8, 16, 32, .98));
+    border: 2px solid #355885; border-radius: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: clamp(8px, 1.4vh, 14px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .08);
     transition: transform .1s ease, border-color .1s ease, box-shadow .1s ease;
   }
-  .card.wpn { border-color: rgba(56, 189, 248, .55); }
-  .card.mod { border-color: rgba(192, 132, 252, .5); }
-  .card.fused { border-color: #ffd166; box-shadow: 0 0 22px rgba(255, 209, 102, .35); }
-  .card:hover { transform: translateY(-5px); border-color: #7dd3fc; box-shadow: 0 0 26px rgba(56, 189, 248, .5); }
+  .card.wpn { border-color: rgba(56, 189, 248, .65); }
+  .card.mod { border-color: rgba(192, 132, 252, .6); }
+  .card.fused { border-color: #ffd166; box-shadow: 0 0 28px rgba(255, 209, 102, .4); }
+  .card:hover { transform: translateY(-6px); border-color: #7dd3fc; box-shadow: 0 0 32px rgba(56, 189, 248, .6); }
   .card .key {
-    position: absolute; top: 8px; left: 10px; font-size: 11px; color: #93c5fd;
-    border: 1px solid #33537d; border-radius: 4px; padding: 0 5px; background: rgba(8, 15, 30, .7);
+    position: absolute; top: 12px; left: 12px; font-size: clamp(13px, 1.5vw, 17px);
+    font-weight: 800; color: #bae6fd;
+    border: 1px solid #3b6396; border-radius: 6px; padding: 2px 9px;
+    background: rgba(8, 15, 30, .82);
   }
-  .card .icon { font-size: 34px; line-height: 1.15; filter: drop-shadow(0 0 10px rgba(56, 189, 248, .45)); }
-  .card .name { font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #f0f9ff; }
-  .card .desc { font-size: 11.5px; color: #a9c6e8; line-height: 1.45; }
-  .card .lvl { font-size: 10px; color: #7dd3fc; letter-spacing: 1px; font-weight: 700; }
-  .card .lvl.new { color: #ffd166; }
-  .card .syn { font-size: 10px; color: #fde047; letter-spacing: .8px; line-height: 1.4; text-align: center; }
+  .card .icon { font-size: clamp(44px, 6.2vw, 72px); line-height: 1.1; filter: drop-shadow(0 0 14px rgba(56, 189, 248, .55)); }
+  .card .name { font-size: clamp(15px, 2vw, 22px); font-weight: 800; letter-spacing: 1.2px; color: #f8fafc; line-height: 1.2; }
+  .card .desc { font-size: clamp(13px, 1.5vw, 17px); color: #dbeafe; line-height: 1.45; max-width: 28ch; }
+  .card .lvl {
+    font-size: clamp(11.5px, 1.3vw, 14.5px); color: #7dd3fc; letter-spacing: 1px; font-weight: 800;
+    padding: 3px 11px; border-radius: 999px;
+    background: rgba(56, 189, 248, .14); border: 1px solid rgba(56, 189, 248, .35);
+  }
+  .card .lvl.new { color: #fde047; background: rgba(250, 204, 21, .14); border-color: rgba(250, 204, 21, .45); }
+  .card .syn { font-size: clamp(11.5px, 1.25vw, 14px); font-weight: 700; color: #fde047; letter-spacing: .8px; line-height: 1.4; text-align: center; }
   .levelup-title {
-    font-size: clamp(22px, 4.5vw, 34px); font-weight: 800; letter-spacing: 4px;
-    text-shadow: 0 0 18px #7c4dff, 0 0 36px rgba(56, 189, 248, .5); margin: 0;
+    font-size: clamp(26px, 5vw, 42px); font-weight: 800; letter-spacing: 5px;
+    text-shadow: 0 0 18px #7c4dff, 0 0 36px rgba(56, 189, 248, .55); margin: 0;
   }
-  .levelup-sub { color: #9fbde0; font-size: 12.5px; margin-top: 6px; }
-  .levelup-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+  .levelup-sub { color: #b8d3f2; font-size: clamp(13px, 1.5vw, 16px); margin-top: 6px; }
+  .levelup-actions { display: flex; gap: 14px; justify-content: center; margin-top: clamp(16px, 2.4vh, 26px); }
+  .levelup-actions .btn.small { padding: 10px 20px; font-size: clamp(12.5px, 1.4vw, 15px); }
   #pauseMsg { font-size: 36px; letter-spacing: 6px; font-weight: 800; text-shadow: 0 0 24px #38bdf8; }
   .over-stats { display: flex; gap: 28px; justify-content: center; margin: 16px 0; }
   .over-stats div { display: flex; flex-direction: column; gap: 4px; }
@@ -294,8 +311,10 @@
     .hangar-grid { grid-template-columns: 1fr; }
     #perkList, #trinketList { max-height: none; overflow: visible; }
   }
-  @media (max-width: 600px) {
-    .card { width: 45%; padding: 14px 8px 10px; }
+  @media (max-width: 680px) {
+    #cards { grid-template-columns: 1fr; gap: 10px; }
+    .card { min-height: 0; padding: 14px 16px; }
+    .card .icon { font-size: 36px; }
     .hull .bar { width: 24vw; }
     #timer { font-size: 17px; }
     #statPanel { width: 150px; padding: 6px 8px; }
@@ -352,7 +371,7 @@
       <button id="titleStartBtn" class="btn">START [SPACE]</button>
     </div>
     <div class="credits">CREDITS <b id="titleCredits">0</b></div>
-    <div id="buildTag" style="margin-top:6px;font-size:10px;letter-spacing:2px;color:#6484ad;">BUILD 2026-12-29.2</div>
+    <div id="buildTag" style="margin-top:6px;font-size:10px;letter-spacing:2px;color:#6484ad;">BUILD 2026-12-29.3</div>
   </div>
 </div>
 
@@ -437,6 +456,6 @@
   });
 })();
 </script>
-<script src="game.js?v=2026-12-29.2"></script>
+<script src="game.js?v=2026-12-29.3"></script>
 </body>
 </html>
