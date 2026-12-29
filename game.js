@@ -971,7 +971,7 @@ const BASE_UPGRADES = [
   { id: 'cryo',      slot: 'module', name: 'CRYO FIELD',         icon: '❄️', desc: 'Enemies near you move slower',       apply: st => { st.cryo += 1; } },
   { id: 'range',     slot: 'module', name: 'LONG-RANGE SENSORS', icon: '📡', desc: '+12% attack range',                  apply: st => { st.range *= 1.12; } },
   { id: 'repair',    slot: 'module', name: 'FIELD REPAIR',       icon: '🔧', desc: 'Restore 45 hull right now',          apply: () => {} },
-  { id: 'thorns',    slot: 'module', name: 'THORNS PLATING',     icon: '🦔', desc: 'Burst damage when you are hit',      apply: st => { st.thorns += 1; } },
+  { id: 'thorns',    slot: 'module', name: 'THORNS PLATING',     icon: '🦔', desc: 'Damage foes on contact & burst on hit/shield', apply: st => { st.thorns += 1; } },
   { id: 'leech',     slot: 'module', name: 'LEECH CORE',         icon: '🩸', desc: 'Repair hull for each kill',          apply: st => { st.leech += 1; } },
   { id: 'shield',    slot: 'module', name: 'ENERGY SHIELD',      icon: '🔵', desc: 'Blocks one hit, then recharges',     apply: st => { st.shield += 1; } },
   { id: 'credits',   slot: 'module', name: 'SCRAP HARVESTER',    icon: '🪙', desc: '+10% credits from the run',          apply: st => { st.creditMult += 0.10; } },
@@ -1619,7 +1619,7 @@ function spawnEnemy(type, opts = {}) {
     rot: Math.random() * TAU,
     shootCd: rand(1.5, 2.5),
     summonCd: 3,
-    droneCd: 0, sawCd: 0, flameCd: 0, swarmCd: 0,
+    droneCd: 0, sawCd: 0, flameCd: 0, swarmCd: 0, thornsCd: 0,
     dead: false,
   };
   e.maxHp = e.hp;
@@ -1742,6 +1742,19 @@ function damageEnemy(e, dmg, kx, ky, isCrit = false) {
   }
 }
 
+function triggerThorns() {
+  if (player.thorns <= 0) return;
+  const r = (95 + 14 * player.thorns) * player.area;
+  const td = player.damage * (0.9 + 0.45 * player.thorns);
+  rings.push({ x: player.x, y: player.y, r: 0, max: r, life: 0.28, maxLife: 0.28, color: '#ff9f43' });
+  for (const e of enemies) {
+    if (e.dead) continue;
+    if (dist2(e.x, e.y, player.x, player.y) < (r + e.r) * (r + e.r)) {
+      damageEnemy(e, td, e.x - player.x, e.y - player.y);
+    }
+  }
+}
+
 function hurtPlayer(dmg) {
   if (player.invuln > 0 || state.over) return;
   if (player.shield > 0 && player.shieldCd <= 0) {
@@ -1750,6 +1763,7 @@ function hurtPlayer(dmg) {
     cam.shake = Math.max(cam.shake, 5);
     addParticles(player.x, player.y, '#7fe7ff', 18, 260, true);
     rings.push({ x: player.x, y: player.y, r: 0, max: 80, life: 0.3, maxLife: 0.3, color: '#7fe7ff' });
+    triggerThorns();
     return;
   }
   player.hp -= dmg * Math.pow(0.92, player.armor);
@@ -1758,17 +1772,7 @@ function hurtPlayer(dmg) {
   cam.shake = Math.max(cam.shake, 9);
   audio.hurt();
   addParticles(player.x, player.y, '#ff4d6d', 12, 240, true);
-  if (player.thorns > 0) {
-    const r = (95 + 14 * player.thorns) * player.area;
-    const td = player.damage * (0.9 + 0.45 * player.thorns);
-    rings.push({ x: player.x, y: player.y, r: 0, max: r, life: 0.28, maxLife: 0.28, color: '#ff9f43' });
-    for (const e of enemies) {
-      if (e.dead) continue;
-      if (dist2(e.x, e.y, player.x, player.y) < (r + e.r) * (r + e.r)) {
-        damageEnemy(e, td, e.x - player.x, e.y - player.y);
-      }
-    }
-  }
+  triggerThorns();
   updateHud();
   if (player.hp <= 0) die();
 }
@@ -2362,8 +2366,17 @@ function update(dt) {
     e.sawCd -= dt;
     e.flameCd -= dt;
     e.swarmCd -= dt;
+    e.thornsCd -= dt;
 
-    if (e.dmg > 0 && d < e.r + player.r) hurtPlayer(e.dmg);
+    if (d < e.r + player.r) {
+      if (player.thorns > 0 && e.thornsCd <= 0) {
+        e.thornsCd = 0.35;
+        const crit = Math.random() < player.crit;
+        const td = player.damage * (0.65 + 0.35 * player.thorns) * (crit ? player.critMult : 1);
+        damageEnemy(e, td, (e.x - player.x) * 6, (e.y - player.y) * 6, crit);
+      }
+      if (e.dmg > 0) hurtPlayer(e.dmg);
+    }
 
     if (player.drones > 0 && e.droneCd <= 0) {
       for (let i = 0; i < player.drones; i++) {
