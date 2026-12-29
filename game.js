@@ -9,7 +9,9 @@ const NEED_IDS = ['game', 'title', 'titleStartBtn', 'titleCredits', 'hangar', 'h
   'build', 'buildWeapons', 'buildModules', 'emp', 'empfill', 'empText', 'hpfill', 'hptext',
   'timer', 'kills', 'lvl', 'luck', 'xpfill', 'xptext', 'levelup', 'levelupSub', 'cards',
   'rerollBtn', 'skipBtn', 'pause', 'gameover', 'goTime', 'goKills', 'goLevel', 'goCredits',
-  'goTotal', 'hangarBtn', 'titleBtn', 'statPanel', 'statList', 'buildTag', 'audioBtn'];
+  'goTotal', 'hangarBtn', 'titleBtn', 'statPanel', 'statList', 'buildTag', 'audioBtn',
+  'mobileBtn', 'titleMobileBtn', 'mobileControls', 'joyZone', 'joyKnob',
+  'mobEmpBtn', 'mobPauseBtn', 'mobStatsBtn'];
 if (NEED_IDS.some(id => !document.getElementById(id))) {
   window.__voidStale = true;
   const show = () => {
@@ -102,6 +104,14 @@ const skipBtn = document.getElementById('skipBtn');
 const statPanel = document.getElementById('statPanel');
 const statList = document.getElementById('statList');
 const audioBtn = document.getElementById('audioBtn');
+const mobileBtn = document.getElementById('mobileBtn');
+const titleMobileBtn = document.getElementById('titleMobileBtn');
+const mobileControlsEl = document.getElementById('mobileControls');
+const joyZone = document.getElementById('joyZone');
+const joyKnob = document.getElementById('joyKnob');
+const mobEmpBtn = document.getElementById('mobEmpBtn');
+const mobPauseBtn = document.getElementById('mobPauseBtn');
+const mobStatsBtn = document.getElementById('mobStatsBtn');
 
 // ---------------------------------------------------------------- trance / DnB synth audio
 const audio = (() => {
@@ -518,7 +528,7 @@ function mkEl(tag, cls, text) {
   return n;
 }
 
-const save = { credits: 0, perks: {}, ships: {}, ship: '', trinkets: {} };
+const save = { credits: 0, perks: {}, ships: {}, ship: '', trinkets: {}, mobileControls: null };
 // Read the save with care. Whitelist keys and clamp values so a broken or
 // hand-edited save cannot pollute prototypes, overflow stats, or inject HTML.
 try {
@@ -548,6 +558,7 @@ try {
       }
     }
     save.ship = (typeof d.ship === 'string' && hasOwn(SHIP_BY_ID, d.ship)) ? d.ship : '';
+    save.mobileControls = typeof d.mobileControls === 'boolean' ? d.mobileControls : null;
     save.trinkets = {};
     if (isMap(d.trinkets)) {
       for (const k of Object.keys(d.trinkets)) {
@@ -838,6 +849,80 @@ function toggleStats() {
 // ---------------------------------------------------------------- input
 const keys = new Set();
 const pointer = { active: false, x: 0, y: 0 };
+const joy = { active: false, id: null, dx: 0, dy: 0 };
+
+let mobileControlsOn = save.mobileControls !== null
+  ? save.mobileControls
+  : !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+
+function resetJoy() {
+  joy.active = false; joy.id = null; joy.dx = 0; joy.dy = 0;
+  joyKnob.style.transform = 'translate(0px, 0px)';
+}
+
+function syncMobileControlsUI() {
+  document.body.classList.toggle('mobile-on', mobileControlsOn);
+  mobileBtn.textContent = mobileControlsOn ? 'TOUCH: ON' : 'TOUCH: OFF';
+  mobileBtn.classList.toggle('on', mobileControlsOn);
+  titleMobileBtn.textContent = mobileControlsOn ? 'MOBILE CONTROLS: ON' : 'MOBILE CONTROLS: OFF';
+  const showPad = mobileControlsOn && state.started && !state.over && !state.choosing && !state.paused;
+  mobileControlsEl.classList.toggle('show', showPad);
+  if (!showPad) resetJoy();
+}
+
+function toggleMobileControls() {
+  audio.unlock();
+  audio.click();
+  mobileControlsOn = !mobileControlsOn;
+  save.mobileControls = mobileControlsOn;
+  saveGame();
+  syncMobileControlsUI();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+
+mobileBtn.addEventListener('click', toggleMobileControls);
+titleMobileBtn.addEventListener('click', toggleMobileControls);
+mobEmpBtn.addEventListener('click', () => { audio.unlock(); useEmp(); });
+mobPauseBtn.addEventListener('click', () => { audio.unlock(); togglePause(); });
+mobStatsBtn.addEventListener('click', () => { audio.unlock(); toggleStats(); });
+pauseEl.addEventListener('click', () => { if (state.paused) togglePause(); });
+
+function updateJoyFromPoint(clientX, clientY) {
+  const rect = joyZone.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const maxR = Math.max(28, rect.width * 0.34);
+  const dx = clientX - cx, dy = clientY - cy;
+  const d = Math.hypot(dx, dy);
+  const clamped = Math.min(d, maxR);
+  const nx = d > 4 ? dx / d : 0;
+  const ny = d > 4 ? dy / d : 0;
+  joy.dx = nx * (clamped / maxR);
+  joy.dy = ny * (clamped / maxR);
+  joyKnob.style.transform = 'translate(' + (nx * clamped).toFixed(1) + 'px,' + (ny * clamped).toFixed(1) + 'px)';
+}
+
+joyZone.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  audio.unlock();
+  joy.active = true;
+  joy.id = e.pointerId;
+  try { joyZone.setPointerCapture(e.pointerId); } catch (_) {}
+  updateJoyFromPoint(e.clientX, e.clientY);
+});
+joyZone.addEventListener('pointermove', e => {
+  if (!joy.active || e.pointerId !== joy.id) return;
+  e.preventDefault();
+  updateJoyFromPoint(e.clientX, e.clientY);
+});
+const endJoy = e => {
+  if (!joy.active || (e && e.pointerId !== joy.id)) return;
+  resetJoy();
+};
+joyZone.addEventListener('pointerup', endJoy);
+joyZone.addEventListener('pointercancel', endJoy);
+window.addEventListener('blur', resetJoy);
 
 window.addEventListener('keydown', e => {
   audio.unlock();
@@ -1422,6 +1507,7 @@ function resetRun(trinkets) {
   cam.shake = 0;
   buildEl.style.display = 'none';
   empEl.style.display = 'none';
+  syncMobileControlsUI();
   renderBuild();
   updateHud();
   updateCreditsUI();
@@ -1444,6 +1530,7 @@ function startRun() {
   levelupEl.classList.remove('show');
   pauseEl.classList.remove('show');
   gameoverEl.classList.remove('show');
+  syncMobileControlsUI();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -1523,6 +1610,7 @@ function tryFuse() {
 function openLevelUp() {
   state.choosing = true;
   levelupEl.classList.add('show');
+  syncMobileControlsUI();
   audio.levelUp();
   showChoices();
 }
@@ -1583,7 +1671,7 @@ function skipUpgrade() {
   state.pendingLevels -= 1;
   levelupEl.classList.remove('show');
   if (state.pendingLevels > 0) openLevelUp();
-  else state.choosing = false;
+  else { state.choosing = false; syncMobileControlsUI(); }
 }
 
 function pickUpgrade(i) {
@@ -1620,7 +1708,7 @@ function pickUpgrade(i) {
   state.pendingLevels -= 1;
   levelupEl.classList.remove('show');
   if (state.pendingLevels > 0) openLevelUp();
-  else state.choosing = false;
+  else { state.choosing = false; syncMobileControlsUI(); }
   updateHud();
 }
 
@@ -1628,6 +1716,7 @@ function togglePause() {
   if (!state.started || state.over || state.choosing) return;
   state.paused = !state.paused;
   pauseEl.classList.toggle('show', state.paused);
+  syncMobileControlsUI();
 }
 
 // ---------------------------------------------------------------- helpers
@@ -1695,6 +1784,8 @@ function updateHud() {
   empFill.style.width = (ready ? 100 : (1 - player.empCd / empCooldown()) * 100).toFixed(1) + '%';
   empFill.classList.toggle('ready', ready);
   empText.textContent = ready ? 'EMP READY [SPACE]' : 'EMP ' + player.empCd.toFixed(1) + 's';
+  mobEmpBtn.textContent = ready ? 'EMP READY' : 'EMP ' + player.empCd.toFixed(1) + 's';
+  mobEmpBtn.classList.toggle('cooling', !ready);
   if (state.showStats) updateStats();
 }
 
@@ -1959,6 +2050,7 @@ function endRun() {
   goCredits.textContent = '+' + earned;
   goTotal.textContent = save.credits;
   gameoverEl.classList.add('show');
+  syncMobileControlsUI();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   updateHud();
   updateCreditsUI();
@@ -2300,6 +2392,11 @@ function update(dt) {
     player.x += (mx / len) * spd * dt;
     player.y += (my / len) * spd * dt;
     player.angle = Math.atan2(my, mx);
+  } else if (joy.active && (Math.abs(joy.dx) > 0.08 || Math.abs(joy.dy) > 0.08)) {
+    moving = true;
+    player.x += joy.dx * spd * dt;
+    player.y += joy.dy * spd * dt;
+    player.angle = Math.atan2(joy.dy, joy.dx);
   } else if (pointer.active) {
     const wx = pointer.x + cam.x, wy = pointer.y + cam.y;
     const dx = wx - player.x, dy = wy - player.y;
@@ -3162,8 +3259,12 @@ function shipHull(shape) {
 
 function drawMinimap() {
   if (!state.started) return;
-  const size = Math.round(Math.max(96, Math.min(148, Math.min(W, H) * 0.22)));
-  const x0 = 14, y0 = H - 112 - size;
+  const size = Math.round(Math.max(82, Math.min(144, Math.min(W, H) * 0.20)));
+  let x0 = 14, y0 = H - 112 - size;
+  if (mobileControlsOn) {
+    if (H < 480) { x0 = 14; y0 = 54; }
+    else { x0 = 14; y0 = H - 168 - size; }
+  }
   const mx = x0 + size / 2, my = y0 + size / 2;
   const k = (size / 2 - 6) / MAP_R;
   ctx.fillStyle = 'rgba(5, 10, 22, 0.48)';

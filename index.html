@@ -44,23 +44,87 @@
     background: linear-gradient(90deg, #ff2e55, #ff6b4a);
     box-shadow: 0 0 12px rgba(255, 60, 90, .8);
   }
-  #hptext { font-size: 12px; color: #dbeafe; font-weight: 700; text-shadow: 0 1px 3px #000; }
+  #hptext { font-size: 12px; color: #dbeafe; font-weight: 700; text-shadow: 0 1px 3px #000; white-space: nowrap; }
   #timer {
     font-size: 22px; font-weight: 800; letter-spacing: 3px; color: #f0f9ff;
     text-shadow: 0 0 14px #38bdf8, 0 0 28px rgba(124, 77, 255, .6);
   }
   .stats { font-size: 12px; color: #9fbde0; text-align: right; white-space: nowrap; text-shadow: 0 1px 3px #000; }
   .stats b { color: #f0f9ff; }
-  #audioBtn {
+  #hudTools {
     position: fixed; right: 14px; top: 44px; z-index: 6;
-    pointer-events: auto; cursor: pointer; font-family: inherit;
+    display: flex; gap: 6px; pointer-events: auto;
+  }
+  .hud-btn {
+    cursor: pointer; font-family: inherit;
     font-size: 10px; font-weight: 700; letter-spacing: 1px;
     padding: 4px 9px; border-radius: 6px; color: #a5f3fc;
-    background: rgba(8, 16, 32, .68); border: 1px solid rgba(56, 189, 248, .45);
+    background: rgba(8, 16, 32, .72); border: 1px solid rgba(56, 189, 248, .45);
     box-shadow: 0 0 10px rgba(56, 189, 248, .2);
   }
-  #audioBtn:hover { border-color: #38bdf8; color: #fff; }
-  #audioBtn.muted { color: #7f97b5; border-color: rgba(91, 115, 150, .4); box-shadow: none; }
+  .hud-btn:hover { border-color: #38bdf8; color: #fff; }
+  .hud-btn.muted { color: #7f97b5; border-color: rgba(91, 115, 150, .4); box-shadow: none; }
+  .hud-btn.on { color: #1de9b6; border-color: rgba(29, 233, 182, .7); box-shadow: 0 0 12px rgba(29, 233, 182, .35); }
+
+  /* ---------- Mobile Touch Controls ---------- */
+  #mobileControls {
+    position: fixed; inset: 0; pointer-events: none; z-index: 8; display: none;
+  }
+  #mobileControls.show { display: block; }
+  #joyZone {
+    position: fixed; left: 18px; bottom: 28px; width: 124px; height: 124px;
+    border-radius: 50%; pointer-events: auto; touch-action: none;
+    background: radial-gradient(circle, rgba(56, 189, 248, .12), rgba(8, 16, 32, .42));
+    border: 2px solid rgba(56, 189, 248, .45);
+    box-shadow: 0 0 18px rgba(56, 189, 248, .2);
+    display: flex; align-items: center; justify-content: center;
+  }
+  #joyKnob {
+    width: 48px; height: 48px; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle at 35% 35%, #bae6fd, #38bdf8 55%, #1d4ed8);
+    border: 2px solid rgba(255, 255, 255, .75);
+    box-shadow: 0 0 16px rgba(56, 189, 248, .75);
+    transform: translate(0px, 0px);
+  }
+  #mobActions {
+    position: fixed; right: 16px; bottom: 28px; pointer-events: auto;
+    display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
+  }
+  .mob-mini-row { display: flex; gap: 8px; }
+  .mob-btn {
+    cursor: pointer; font-family: inherit; font-weight: 800; letter-spacing: 1px;
+    color: #e0f2fe; border-radius: 12px; touch-action: manipulation;
+    background: rgba(10, 20, 40, .72); border: 1.5px solid rgba(56, 189, 248, .55);
+    box-shadow: 0 0 12px rgba(56, 189, 248, .22);
+    min-width: 62px; height: 40px; padding: 0 12px; font-size: 11px;
+  }
+  .mob-btn:active { transform: scale(.96); filter: brightness(1.2); }
+  #mobEmpBtn {
+    min-width: 96px; height: 56px; border-radius: 28px; font-size: 13px;
+    background: linear-gradient(180deg, rgba(29, 233, 182, .32), rgba(14, 116, 144, .65));
+    border: 2px solid #2dd4bf; color: #f0fdfa;
+    box-shadow: 0 0 20px rgba(29, 233, 182, .45);
+  }
+  #mobEmpBtn.cooling {
+    background: rgba(15, 23, 42, .72); border-color: #475569; color: #94a3b8;
+    box-shadow: none;
+  }
+  body.mobile-on #emp { display: none !important; }
+  body.mobile-on #build { left: 156px; bottom: 26px; }
+  @media (max-width: 680px) {
+    body.mobile-on #build { left: 10px; top: 76px; bottom: auto; }
+    #hud .top { padding: 8px 10px; gap: 6px; }
+    #hudTools { right: 8px; top: 38px; }
+    .hud-btn { padding: 3px 7px; font-size: 9.5px; }
+    .slot { width: 28px; height: 28px; font-size: 14px; }
+  }
+  @media (max-height: 460px) {
+    #joyZone { width: 104px; height: 104px; bottom: 24px; left: 14px; }
+    #joyKnob { width: 40px; height: 40px; }
+    #mobActions { bottom: 24px; right: 12px; gap: 6px; }
+    #mobEmpBtn { height: 46px; min-width: 82px; font-size: 12px; }
+    .mob-btn { height: 34px; font-size: 10px; }
+  }
 
   #xpbar {
     position: absolute; left: 0; right: 0; bottom: 0; height: 18px;
@@ -331,16 +395,19 @@
     .hangar-panel { height: 96vh; padding: 8px 12px; }
   }
   @media (max-width: 760px) {
-    .hangar-panel { height: auto; max-height: 96vh; overflow-y: auto; }
-    .hangar-grid { grid-template-columns: 1fr; }
-    #perkList, #trinketList { max-height: none; overflow: visible; }
+    .hangar-panel { display: block; height: auto; max-height: 94vh; overflow-y: auto; }
+    .hangar-grid { display: flex; flex-direction: column; gap: 14px; }
+    .hangar-col { min-height: auto; }
+    #perkList, #trinketList, #trinketLine { flex: none; max-height: none; overflow: visible; }
   }
   @media (max-width: 680px) {
     #cards { grid-template-columns: 1fr; gap: 10px; }
     .card { min-height: 0; padding: 14px 16px; }
     .card .icon { font-size: 36px; }
-    .hull .bar { width: 24vw; }
-    #timer { font-size: 17px; }
+    .hull .bar { width: 20vw; min-width: 64px; }
+    #hptext { font-size: 10.5px; }
+    #timer { font-size: 16px; letter-spacing: 1.5px; }
+    .stats { font-size: 10.5px; }
     #statPanel { width: 150px; padding: 6px 8px; }
     .stat-row { font-size: 9px; line-height: 1.5; }
   }
@@ -359,7 +426,20 @@
     <div id="timer">00:00</div>
     <div class="stats">Kills <b id="kills">0</b> · Lv <b id="lvl">1</b> · Luck <b id="luck">0</b></div>
   </div>
-  <button id="audioBtn" title="Toggle Music &amp; SFX [M]">MUSIC: ON [M]</button>
+  <div id="hudTools">
+    <button id="mobileBtn" class="hud-btn" title="Toggle Mobile Touch Controls">TOUCH: OFF</button>
+    <button id="audioBtn" class="hud-btn" title="Toggle Music &amp; SFX [M]">MUSIC: ON [M]</button>
+  </div>
+  <div id="mobileControls">
+    <div id="joyZone"><div id="joyKnob"></div></div>
+    <div id="mobActions">
+      <div class="mob-mini-row">
+        <button id="mobStatsBtn" class="mob-btn">STATS</button>
+        <button id="mobPauseBtn" class="mob-btn">PAUSE</button>
+      </div>
+      <button id="mobEmpBtn" class="mob-btn">EMP READY</button>
+    </div>
+  </div>
   <div id="statPanel">
     <div class="stat-title">SHIP STATS [TAB]</div>
     <div id="statList"></div>
@@ -393,9 +473,10 @@
     </div>
     <div class="row-buttons">
       <button id="titleStartBtn" class="btn">START [SPACE]</button>
+      <button id="titleMobileBtn" class="btn alt small">MOBILE CONTROLS: OFF</button>
     </div>
     <div class="credits">CREDITS <b id="titleCredits">0</b></div>
-    <div id="buildTag" style="margin-top:6px;font-size:10px;letter-spacing:2px;color:#6484ad;">BUILD 2026-12-29.6</div>
+    <div id="buildTag" style="margin-top:6px;font-size:10px;letter-spacing:2px;color:#6484ad;">BUILD 2026-12-29.8</div>
   </div>
 </div>
 
@@ -480,6 +561,6 @@
   });
 })();
 </script>
-<script src="game.js?v=2026-12-29.6"></script>
+<script src="game.js?v=2026-12-29.8"></script>
 </body>
 </html>
