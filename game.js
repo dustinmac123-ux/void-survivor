@@ -1290,7 +1290,7 @@ function resetRun(trinkets) {
     railTimer: 1.2, flakTimer: 0.8, flamerTimer: 0.08, healBotTimer: 1.5,
     shieldCd: 0, empCd: 0, invuln: 0,
   };
-  player.taken = Object.assign({}, ship.items);
+  player.taken = Object.assign({ vamp: 1, thorns: 1 }, ship.items);
   recompute();
   player.hp = player.maxHp;
   cam.x = player.x - W / 2;
